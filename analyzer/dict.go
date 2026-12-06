@@ -1,0 +1,206 @@
+package main
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strings"
+	"unicode"
+)
+
+//go:embed data/symbols.json data/events.json
+var dataFS embed.FS
+
+type Symbol struct {
+	Symbol  string   `json:"symbol"`
+	Name    string   `json:"name"`
+	Market  string   `json:"market"` // KR | US | CRYPTO | INDEX
+	Sector  string   `json:"sector"`
+	Aliases []string `json:"aliases"`
+	Exclude []string `json:"exclude,omitempty"`
+
+	ko []string       // 한글 별칭: 부분일치
+	en *regexp.Regexp // 영어 별칭: 단어 단위, 대소문자 구분 (Meta vs meta-analysis)
+}
+
+type Event struct {
+	ID           string             `json:"id"`
+	Label        string             `json:"label"`
+	Polarity     float64            `json:"polarity"` // -1(악재) ~ +1(호재)
+	Severity     float64            `json:"severity"` // 0 ~ 1
+	Macro        bool               `json:"macro"`
+	Region       string             `json:"region"`
+	Keywords     []string           `json:"keywords"`
+	Sectors      map[string]float64 `json:"sectors"`
+	SuppressedBy []string           `json:"suppressed_by"`
+
+	m matcher
+}
+
+type Dict struct {
+	Symbols      []*Symbol
+	Events       []*Event
+	bySymbol     map[string]*Symbol
+	bySector     map[string][]*Symbol
+	lexNeg       matcher
+	lexPos       matcher
+	lexIntNeg    matcher
+	lexIntPos    matcher
+	sourceWeight map[string]float64
+	sectorLabel  map[string]string
+}
+
+// matcher: 한글은 소문자 부분일치, 영어는 정규식 단어 일치 (대소문자 무시)
+type matcher struct {
+	ko []string
+	en *regexp.Regexp
+}
+
+func (m matcher) count(lower, orig string) int {
+	n := 0
+	for _, k := range m.ko {
+		n += strings.Count(lower, k)
+	}
+	if m.en != nil {
+		n += len(m.en.FindAllStringIndex(orig, -1))
+	}
+	return n
+}
+
+func hasHangul(s string) bool {
+	for _, r := range s {
+		if unicode.Is(unicode.Hangul, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// compileEN: "rate hike*"처럼 끝에 *가 있으면 접두어 일치
+func compileEN(words []string, caseInsensitive bool) *regexp.Regexp {
+	var parts []string
+	for _, w := range words {
+		prefix := strings.HasSuffix(w, "*")
+		w = strings.TrimSuffix(w, "*")
+		if w == "" {
+			continue
+		}
+		p := `\b` + regexp.QuoteMeta(w)
+		if !prefix {
+			p += `\b`
+		}
+		parts = append(parts, p)
+	}
+	if len(parts) == 0 {
+		return nil
+	}
+	flags := ""
+	if caseInsensitive {
+		flags = "(?i)"
+	}
+	return regexp.MustCompile(flags + "(?:" + strings.Join(parts, "|") + ")")
+}
+
+func newMatcher(words []string) matcher {
+	var m matcher
+	var en []string
+	for _, w := range words {
+		if hasHangul(w) {
+			m.ko = append(m.ko, strings.ToLower(w))
+		} else {
+			en = append(en, w)
+		}
+	}
+	m.en = compileEN(en, true)
+	return m
+}
+
+func LoadDict() (*Dict, error) {
+	d := &Dict{bySymbol: map[string]*Symbol{}, bySector: map[string][]*Symbol{}}
+
+	b, err := dataFS.ReadFile("data/symbols.json")
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(b, &d.Symbols); err != nil {
+		return nil, fmt.Errorf("symbols.json: %w", err)
+	}
+	for _, s := range d.Symbols {
+		var en []string
+		for _, a := range s.Aliases {
+			if hasHangul(a) {
+				s.ko = append(s.ko, strings.ToLower(a))
+			} else {
+				en = append(en, a)
+			}
+		}
+		s.en = compileEN(en, false)
+		if _, dup := d.bySymbol[s.Symbol]; dup {
+			return nil, fmt.Errorf("종목 중복: %s", s.Symbol)
+		}
+		d.bySymbol[s.Symbol] = s
+		d.bySector[s.Sector] = append(d.bySector[s.Sector], s)
+	}
+
+	b, err = dataFS.ReadFile("data/events.json")
+	if err != nil {
+		return nil, err
+	}
+	var raw struct {
+		Events       []*Event            `json:"events"`
+		Lex          map[string][]string `json:"lexicon"`
+		SourceWeight map[string]float64  `json:"source_weights"`
+		SectorLabel  map[string]string   `json:"sector_labels"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return nil, fmt.Errorf("events.json: %w", err)
+	}
+	d.Events = raw.Events
+	for _, e := range d.Events {
+		e.m = newMatcher(e.Keywords)
+	}
+	d.lexNeg = newMatcher(raw.Lex["neg"])
+	d.lexPos = newMatcher(raw.Lex["pos"])
+	d.lexIntNeg = newMatcher(raw.Lex["intense_neg"])
+	d.lexIntPos = newMatcher(raw.Lex["intense_pos"])
+	d.sourceWeight = raw.SourceWeight
+	d.sectorLabel = raw.SectorLabel
+	return d, nil
+}
+
+// matchSymbol: 제목/요약에서 종목이 언급됐는지
+func (s *Symbol) match(lower, orig string) bool {
+	if len(s.Exclude) > 0 {
+		for _, x := range s.Exclude {
+			lower = strings.ReplaceAll(lower, strings.ToLower(x), " ")
+			orig = strings.ReplaceAll(orig, x, " ")
+		}
+	}
+	for _, k := range s.ko {
+		if strings.Contains(lower, k) {
+			return true
+		}
+	}
+	return s.en != nil && s.en.MatchString(orig)
+}
+
+func (d *Dict) srcWeight(source string) float64 {
+	ls := strings.ToLower(source)
+	for k, w := range d.sourceWeight {
+		if k != "_default" && strings.Contains(ls, k) {
+			return w
+		}
+	}
+	if w, ok := d.sourceWeight["_default"]; ok {
+		return w
+	}
+	return 0.85
+}
+
+func (d *Dict) label(sector string) string {
+	if l, ok := d.sectorLabel[sector]; ok {
+		return l
+	}
+	return sector
+}

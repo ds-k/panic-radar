@@ -1,0 +1,200 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func dict(t *testing.T) *Dict {
+	t.Helper()
+	d, err := LoadDict()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func one(t *testing.T, n News) Result {
+	t.Helper()
+	rs, _ := (&RuleEngine{D: dict(t)}).Analyze(context.Background(), []News{n})
+	return rs[0]
+}
+
+func link(r Result, sym string) *Link {
+	for i := range r.Links {
+		if r.Links[i].Symbol == sym {
+			return &r.Links[i]
+		}
+	}
+	return nil
+}
+
+func hasEvent(r Result, id string) bool {
+	for _, e := range r.Events {
+		if e == id {
+			return true
+		}
+	}
+	return false
+}
+
+func TestExportControlsHitsSemis(t *testing.T) {
+	r := one(t, News{ID: 1, Region: "국내", Source: "연합뉴스",
+		Title: "SK하이닉스, 美 반도체 수출규제 강화 소식에 주가 급락"})
+	if !hasEvent(r, "export_controls") || r.Sentiment >= 0 || r.Impact < 70 {
+		t.Fatalf("%+v", r)
+	}
+	if l := link(r, "000660"); l == nil || l.Hop != 1 || l.Direction != -1 {
+		t.Errorf("하이닉스 직접 연결 %+v", l)
+	}
+	if l := link(r, "005930"); l == nil || l.Hop != 2 || l.Direction != -1 {
+		t.Errorf("삼성전자 섹터 파급 %+v", l)
+	}
+}
+
+func TestFedHawkishIsMacro(t *testing.T) {
+	r := one(t, News{ID: 2, Region: "해외", Source: "Reuters",
+		Title: "Fed official says no rush to cut rates as inflation stays sticky"})
+	if !hasEvent(r, "rate_hawkish") || hasEvent(r, "rate_dovish") || r.Sentiment >= 0 {
+		t.Fatalf("%+v", r)
+	}
+	for _, s := range []string{"SPY", "QQQ", "BTC", "KOSPI"} {
+		if l := link(r, s); l == nil || l.Hop != 3 || l.Direction != -1 {
+			t.Errorf("%s 시장 연결 %+v", s, l)
+		}
+	}
+}
+
+func TestKoreanSuppression(t *testing.T) {
+	r := one(t, News{ID: 3, Region: "해외", Title: "연준 위원 \"금리 인하 서두를 이유 없다\" 매파 발언"})
+	if !hasEvent(r, "rate_hawkish") || hasEvent(r, "rate_dovish") {
+		t.Fatalf("금리 인하 지연인데 인하 호재로 봄: %v", r.Events)
+	}
+}
+
+func TestCryptoHack(t *testing.T) {
+	r := one(t, News{ID: 4, Region: "코인", Source: "CoinDesk",
+		Title: "Major exchange hacked, withdrawals halted as $200M drained", Tickers: []string{"eth"}})
+	if !hasEvent(r, "hack") || !hasEvent(r, "exchange_halt") || r.Impact < 70 {
+		t.Fatalf("%+v", r)
+	}
+	if l := link(r, "ETH"); l == nil || l.Hop != 1 {
+		t.Errorf("출처 티커 ETH %+v", l)
+	}
+	if l := link(r, "SOL"); l == nil || l.Hop != 2 {
+		t.Errorf("가상자산 섹터 파급 %+v", l)
+	}
+}
+
+func TestPositiveNews(t *testing.T) {
+	r := one(t, News{ID: 5, Region: "해외", Source: "CNBC",
+		Title: "Nvidia shares surge to record high after earnings beat estimates"})
+	if r.Sentiment <= 0 || !hasEvent(r, "earnings_beat") {
+		t.Fatalf("%+v", r)
+	}
+	if l := link(r, "NVDA"); l == nil || l.Direction != 1 {
+		t.Errorf("엔비디아 호재 %+v", l)
+	}
+}
+
+func TestNoFalseMatches(t *testing.T) {
+	cases := map[string]string{
+		"META":   "메타버스 관련주, 기대감에 meta-analysis 결과도 화제",
+		"035720": "카카오뱅크, 신규 대출 상품 출시",
+		"086520": "에코프로비엠 공장 증설",
+		"AAPL":   "pineapple prices rise",
+	}
+	for sym, title := range cases {
+		r := one(t, News{ID: 6, Region: "국내", Title: title})
+		if l := link(r, sym); l != nil {
+			t.Errorf("%q 에서 %s 가 잘못 잡힘", title, sym)
+		}
+	}
+}
+
+func TestBoringNewsLowImpact(t *testing.T) {
+	r := one(t, News{ID: 7, Region: "국내", Title: "지역 축제 성황리에 마무리"})
+	if r.Impact > 15 || len(r.Links) != 0 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// ── LLM 보일러플레이트: 가짜 Claude 서버로 확인 (실제 비용 0원) ──
+
+func fakeClaude(t *testing.T, calls *int) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*calls++
+		if r.Header.Get("x-api-key") != "test" || r.URL.Path != "/v1/messages" {
+			w.WriteHeader(401)
+			return
+		}
+		var req struct {
+			Messages []struct{ Content string } `json:"messages"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		// 요청에 들어온 첫 뉴스 id를 그대로 돌려줘요
+		id := "1"
+		if strings.Contains(req.Messages[0].Content, `"id":2`) {
+			id = "2"
+		}
+		text := "분석 결과입니다:\n[{\"id\":" + id + ",\"sentiment\":-0.9,\"impact\":95,\"events\":[\"hack\",\"made_up\"]," +
+			"\"links\":[{\"symbol\":\"eth\",\"weight\":0.9,\"direction\":-1,\"hop\":1,\"reason\":\"직접 피해\"}," +
+			"{\"symbol\":\"FAKE\",\"weight\":1,\"direction\":-1,\"hop\":1,\"reason\":\"없는 종목\"}]}]"
+		json.NewEncoder(w).Encode(map[string]any{"content": []map[string]string{{"type": "text", "text": text}}})
+	}))
+}
+
+func TestClaudeEngineParsesAndFilters(t *testing.T) {
+	calls := 0
+	srv := fakeClaude(t, &calls)
+	defer srv.Close()
+	c := NewClaudeEngine("test", "claude-haiku-5-5", srv.URL, dict(t))
+	rs, err := c.Analyze(context.Background(), []News{{ID: 1, Title: "x"}})
+	if err != nil || len(rs) != 1 {
+		t.Fatalf("%v %v", rs, err)
+	}
+	r := rs[0]
+	if r.Engine != "llm" || r.Impact != 95 || len(r.Events) != 1 || len(r.Links) != 1 || r.Links[0].Symbol != "ETH" {
+		t.Fatalf("없는 이벤트/종목이 걸러지지 않음: %+v", r)
+	}
+}
+
+func TestHybridOnlySendsImportantNewsWithinBudget(t *testing.T) {
+	calls := 0
+	srv := fakeClaude(t, &calls)
+	defer srv.Close()
+	d := dict(t)
+	h := &HybridEngine{Base: &RuleEngine{D: d}, LLM: NewClaudeEngine("test", "m", srv.URL, d), MinImpact: 50, MaxPerRun: 1}
+	ns := []News{
+		{ID: 1, Region: "코인", Title: "Exchange hacked, withdrawals halted"},
+		{ID: 2, Region: "코인", Title: "Another exchange hacked and drained"},
+		{ID: 3, Region: "국내", Title: "지역 축제 성황리에 마무리"},
+	}
+	rs, _ := h.Analyze(context.Background(), ns)
+	if calls != 1 || rs[0].Engine != "llm" || rs[1].Engine != "rule" || rs[2].Engine != "rule" {
+		t.Fatalf("calls=%d engines=%s,%s,%s", calls, rs[0].Engine, rs[1].Engine, rs[2].Engine)
+	}
+}
+
+func TestNoKeyFallsBackToRule(t *testing.T) {
+	t.Setenv("ANALYZER_MODE", "hybrid")
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	if e := buildEngine(dict(t)); e.Name() != "rule" {
+		t.Fatalf("키 없는데 %s", e.Name())
+	}
+}
+
+func TestSubsidyCutAndDepeg(t *testing.T) {
+	r := one(t, News{ID: 8, Region: "해외", Source: "연합뉴스", Title: "테슬라, 美 전기차 보조금 축소 법안에 하락"})
+	if !hasEvent(r, "subsidy_cut") || link(r, "373220") == nil {
+		t.Errorf("보조금 축소 → 2차전지 파급 %+v", r)
+	}
+	r = one(t, News{ID: 9, Region: "코인", Source: "CoinDesk", Title: "Stablecoin loses its peg, crypto market tumbles"})
+	if !hasEvent(r, "depeg") || r.Impact < 80 || link(r, "BTC") == nil {
+		t.Errorf("디페깅 %+v", r)
+	}
+}

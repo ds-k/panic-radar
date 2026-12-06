@@ -1,4 +1,4 @@
-name: collect-news
+name: collect-and-analyze
 
 on:
   schedule:
@@ -25,3 +25,11 @@ jobs:
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
           NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
           CRYPTOPANIC_TOKEN: ${{ secrets.CRYPTOPANIC_TOKEN }}
+      - name: analyze (기본 무료 룰 엔진)
+        run: go run ./analyzer -once
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # 유료 AI를 켤 때만 Secrets/Variables에 추가하세요 (없으면 무료 룰 엔진)
+          ANALYZER_MODE: ${{ vars.ANALYZER_MODE }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

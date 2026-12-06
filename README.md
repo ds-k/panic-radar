@@ -5,8 +5,10 @@
 ```
 web/prototype.html                   1단계: 토스증권 스타일 화면 프로토타입
 collector/                           2단계: Go 뉴스 수집기 (외부 패키지 0개)
+analyzer/                            3단계: 뉴스 분석기 (무료 룰 엔진 + 유료 AI 스위치)
+internal/supa/                       Supabase REST 클라이언트
 supabase/migrations/                 DB 스키마
-.github/workflows/collect.yml        10분마다 자동 수집
+.github/workflows/collect.yml        10분마다 수집 → 분석
 ```
 
 ## 수집기 빠른 시작
@@ -37,6 +39,27 @@ go run ./collector -every 5m  # 상주 모드
 4. 제목 글자 3-gram simhash → **거의 같은 제목은 같은 `cluster_key`로 묶음**
    → `news_clusters` 뷰에서 "한 사건을 몇 개 매체가 보도했나" = 확산 신호
 5. Supabase에 일괄 저장 (`url_hash` 충돌은 무시)
+
+## 분석기 (3단계)
+
+```bash
+go run ./collector -dry > news.jsonl     # 키 없이 뉴스 받아서
+go run ./analyzer -in news.jsonl         # DB 없이 분석 결과 확인
+go run ./analyzer -once                  # DB의 미분석 뉴스를 분석해 저장
+```
+
+**지금은 비용 0원**인 룰 엔진이 기본이에요.
+
+1. 이벤트 사전(`analyzer/data/events.json`, 31종): 수출규제·금리 매파·해킹·디페깅·파산 등. 각 이벤트에 악재/호재 정도, 심각도, 영향 섹터를 적어둠
+2. 종목 사전(`analyzer/data/symbols.json`, 65개): 국내·미국 주요 종목, 코인, 지수. 한글은 부분일치, 영어는 단어 단위(대소문자 구분)라 "메타버스"가 META로 잡히지 않음
+3. 점수: 감성(-1~1) = 이벤트 극성 + 어휘 점수, 영향도(0~100) = 가장 심각한 이벤트 + 강한 표현(급락·plunge) × 출처 신뢰도
+4. 연결: 직접 언급(hop 1) → 같은 섹터 파급(hop 2) → 거시 이벤트면 시장 지수(hop 3)
+
+결과는 `news_analysis`, `news_links`에 쌓이고, 화면은 `symbol_news` 뷰 하나로 읽으면 돼요.
+
+**나중에 유료 AI 켜기**: `.env`에 `ANALYZER_MODE=hybrid`와 `ANTHROPIC_API_KEY`만 넣으면 돼요. 룰로 전부 돌린 뒤 영향도 50 이상만 Claude로 다시 분석하고, 실행당 30건 한도가 걸려 있어요. 키가 없으면 자동으로 무료 엔진으로 돌아가요.
+
+종목·이벤트는 JSON만 고치면 되고, `go test ./...`로 오탐이 없는지 확인할 수 있어요.
 
 ## 참고
 
