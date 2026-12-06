@@ -1,0 +1,232 @@
+// 패닉레이더 4단계: 위험도 엔진 (신호등 지표)
+//
+//	go run ./risk -dry           # DB 없이 실시간 시세만으로 신호등 출력
+//	go run ./risk -once          # 시세 갱신 + 뉴스 점수 합쳐서 DB 저장
+//	go run ./risk -backtest      # 과거 2년 시세로 패닉 점수가 맞았는지 확인
+//
+// 시세는 모두 무료 소스(Yahoo·Upbit·Coinbase)라 비용 0원이에요.
+package main
+
+import (
+	"bufio"
+	"context"
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"panicradar/internal/catalog"
+	"panicradar/internal/supa"
+)
+
+func main() {
+	dry := flag.Bool("dry", false, "DB 없이 시세만으로 계산해서 출력")
+	once := flag.Bool("once", false, "한 번 계산하고 종료")
+	every := flag.Duration("every", 10*time.Minute, "반복 주기")
+	refresh := flag.Duration("price-refresh", 30*time.Minute, "시세를 다시 받는 최소 간격 (무료 API 배려)")
+	backtestFlag := flag.Bool("backtest", false, "과거 시세로 패닉 점수 검증")
+	flag.Parse()
+	loadDotEnv(".env")
+
+	cat, err := catalog.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	switch {
+	case *backtestFlag:
+		runBacktest(ctx, cat)
+		return
+	case *dry:
+		candles, quotes, failed := fetchAll(ctx, cat, "6mo")
+		log.Printf("시세 %d개 성공 / %d개 실패", len(candles), len(failed))
+		snap := Compute(cat, candles, nil, nil, quotes, time.Now())
+		printSnapshot(cat, snap)
+		return
+	}
+
+	c, err := supa.New(os.Getenv("SUPABASE_URL"), os.Getenv("SUPABASE_SERVICE_ROLE_KEY"))
+	if err != nil {
+		log.Fatalf("%v (DB 없이 보려면 -dry)", err)
+	}
+	st := &Store{c: c}
+	run := func() {
+		if err := runOnce(ctx, st, cat, *refresh); err != nil {
+			log.Printf("실패: %v", err)
+		}
+	}
+	run()
+	if *once {
+		return
+	}
+	t := time.NewTicker(*every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			run()
+		}
+	}
+}
+
+func runOnce(ctx context.Context, st *Store, cat []catalog.Symbol, refresh time.Duration) error {
+	last, err := st.LastPriceUpdate(ctx)
+	if err != nil {
+		return err
+	}
+	if time.Since(last) >= refresh {
+		candles, quotes, failed := fetchAll(ctx, cat, "6mo")
+		var rows []priceRow
+		cutoff := time.Now().AddDate(0, 0, -150).Format("2006-01-02")
+		for sym, cs := range candles {
+			for _, c := range cs {
+				if c.Date >= cutoff {
+					rows = append(rows, priceRow{Symbol: sym, Candle: c})
+				}
+			}
+		}
+		if err := st.UpsertPrices(ctx, rows); err != nil {
+			return fmt.Errorf("시세 저장: %w", err)
+		}
+		if err := st.SaveQuotes(ctx, quotes); err != nil {
+			return fmt.Errorf("지표 저장: %w", err)
+		}
+		log.Printf("시세 갱신: %d개 종목 (%d개 실패 %v)", len(candles), len(failed), failed)
+	}
+
+	candles, err := st.LoadPrices(ctx, time.Now().AddDate(0, 0, -150).Format("2006-01-02"))
+	if err != nil {
+		return fmt.Errorf("시세 읽기: %w", err)
+	}
+	nf, err := st.NewsFeatures(ctx)
+	if err != nil {
+		return fmt.Errorf("뉴스 특징: %w", err)
+	}
+	mf, err := st.MacroFeatures(ctx)
+	if err != nil {
+		return fmt.Errorf("거시 특징: %w", err)
+	}
+	quotes, err := st.LoadQuotes(ctx)
+	if err != nil {
+		return fmt.Errorf("지표 읽기: %w", err)
+	}
+	snap := Compute(cat, candles, nf, mf, quotes, time.Now().UTC())
+	if err := st.Save(ctx, snap); err != nil {
+		return fmt.Errorf("결과 저장: %w", err)
+	}
+	for _, m := range snap.Markets {
+		log.Printf("[%s] 패닉 %d · 공포탐욕 %d · 변동성 %d · 뉴스과열 %d · 추격위험 %d · 거시 %d",
+			m.Market, m.Panic, m.FearGreed, m.Volatility, m.Buzz, m.FOMO, m.Macro)
+	}
+	return nil
+}
+
+// fetchAll: 모든 종목 시세 + VIX·환율·BTC 달러가를 동시에 (무료 API라 3개씩만)
+func fetchAll(ctx context.Context, cat []catalog.Symbol, rng string) (map[string][]Candle, map[string]float64, []string) {
+	var mu sync.Mutex
+	candles := map[string][]Candle{}
+	var failed []string
+	sem := make(chan struct{}, 3)
+	var wg sync.WaitGroup
+	for _, s := range cat {
+		wg.Add(1)
+		go func(s catalog.Symbol) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			src, id := s.QuoteSource()
+			cs, err := fetchCandles(ctx, src, id, rng)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil || len(cs) == 0 {
+				failed = append(failed, s.Symbol)
+				return
+			}
+			candles[s.Symbol] = cs
+		}(s)
+	}
+	quotes := map[string]float64{}
+	var qmu sync.Mutex
+	setQ := func(k string, v float64, err error) {
+		qmu.Lock()
+		defer qmu.Unlock()
+		if err == nil && v > 0 {
+			quotes[k] = v
+		} else {
+			log.Printf("%s 시세 실패: %v", k, err)
+		}
+	}
+	wg.Add(3)
+	go func() { defer wg.Done(); v, err := lastClose(ctx, "^VIX"); setQ("VIX", v, err) }()
+	go func() { defer wg.Done(); v, err := lastClose(ctx, "KRW=X"); setQ("USDKRW", v, err) }()
+	go func() { defer wg.Done(); v, err := fetchCoinbaseSpot(ctx, "BTC-USD"); setQ("BTC_USD", v, err) }()
+	wg.Wait()
+	return candles, quotes, failed
+}
+
+func dot(l Light) string {
+	switch l.Color {
+	case "red":
+		return "🔴"
+	case "yellow":
+		return "🟡"
+	}
+	return "🟢"
+}
+
+func printSnapshot(cat []catalog.Symbol, snap Snapshot) {
+	name := map[string]string{}
+	for _, s := range cat {
+		name[s.Symbol] = s.Name
+	}
+	fmt.Println("시장      패닉   공포탐욕   변동성  뉴스과열  추격위험  거시")
+	for _, m := range snap.Markets {
+		l := m.Levels
+		fmt.Printf("%-8s %s%3d  %s%3d    %s%3d   %s%3d    %s%3d    %s%3d", m.Market,
+			dot(l["panic"]), m.Panic, dot(l["fear_greed"]), m.FearGreed, dot(l["volatility"]), m.Volatility,
+			dot(l["buzz"]), m.Buzz, dot(l["fomo"]), m.FOMO, dot(l["macro"]), m.Macro)
+		if m.Kimchi != nil {
+			fmt.Printf("  김프 %s%.2f%%", dot(l["kimchi"]), *m.Kimchi)
+		}
+		fmt.Println()
+	}
+	fmt.Println()
+	for _, r := range snap.Symbols {
+		l := r.Levels
+		fmt.Printf("%-8s %-12s %s%3d  %s%3d  %s%3d  %s%3d  %s%3d  %s\n", r.Symbol, name[r.Symbol],
+			dot(l["panic"]), r.Panic, dot(l["fear_greed"]), r.FearGreed, dot(l["volatility"]), r.Volatility,
+			dot(l["buzz"]), r.Buzz, dot(l["fomo"]), r.FOMO, strings.Join(r.Details["reasons"].([]string), " · "))
+	}
+}
+
+func loadDotEnv(path string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		if _, exists := os.LookupEnv(k); !exists {
+			os.Setenv(k, strings.Trim(strings.TrimSpace(v), `"'`))
+		}
+	}
+}

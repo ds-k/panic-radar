@@ -1,0 +1,210 @@
+package main
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"panicradar/internal/catalog"
+)
+
+// series: 시작가에서 매일 r[i]만큼 움직이는 일봉 (거래량은 vol[i], 없으면 1000)
+func series(start float64, rets []float64, vols map[int]float64) []Candle {
+	cs := make([]Candle, 0, len(rets)+1)
+	p := start
+	d := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	cs = append(cs, Candle{Date: d.Format("2006-01-02"), Open: p, High: p, Low: p, Close: p, Volume: 1000})
+	for i, r := range rets {
+		np := p * (1 + r)
+		v := 1000.0
+		if x, ok := vols[i]; ok {
+			v = x
+		}
+		d = d.AddDate(0, 0, 1)
+		cs = append(cs, Candle{Date: d.Format("2006-01-02"), Open: p, High: math.Max(p, np), Low: math.Min(p, np), Close: np, Volume: v})
+		p = np
+	}
+	return cs
+}
+
+// calm: 하루 ±0.5% 정도로 잔잔하게 출렁이는 n일
+func calm(n int) []float64 {
+	r := make([]float64, n)
+	for i := range r {
+		if i%2 == 0 {
+			r[i] = 0.005
+		} else {
+			r[i] = -0.004
+		}
+	}
+	return r
+}
+
+func TestCrashLightsUpPanic(t *testing.T) {
+	rets := append(calm(80), -0.03, -0.04, -0.05, -0.06, -0.09)
+	n := len(rets)
+	cs := series(100, rets, map[int]float64{n - 1: 6000, n - 2: 4000})
+	p := Features(cs)
+	if !p.OK || p.Ret5d > -0.2 || p.VolumeRatio < 4 || p.VolRatio < 3 {
+		t.Fatalf("특징 이상: %+v", p)
+	}
+	s := ComputeSymbol(NewsFeat{Neg: 120, Pos: 0, Sentiment: -0.7, NRecent: 6, NWeek: 8, MaxCoverage: 5}, p)
+	l := Lights(s)
+	if l["panic"].Color != "red" || l["volatility"].Color != "red" {
+		t.Errorf("폭락인데 신호등이 %+v (%+v)", l, s)
+	}
+	if s.FearGreed >= 25 || s.FOMO > 10 {
+		t.Errorf("폭락은 공포 쪽이어야: %+v", s)
+	}
+	if s.Buzz < 50 {
+		t.Errorf("기사 폭증인데 과열 낮음: %d", s.Buzz)
+	}
+}
+
+func TestRallyLightsUpFOMO(t *testing.T) {
+	rets := append(calm(80), 0.04, 0.05, 0.04, 0.06, 0.07)
+	n := len(rets)
+	cs := series(100, rets, map[int]float64{n - 1: 5000})
+	s := ComputeSymbol(NewsFeat{Pos: 150, Sentiment: 0.7, NRecent: 4, NWeek: 6}, Features(cs))
+	if Lights(s)["fomo"].Color != "red" || s.FearGreed < 75 || s.Panic > 20 {
+		t.Errorf("급등인데 %+v", s)
+	}
+}
+
+func TestCalmIsGreen(t *testing.T) {
+	s := ComputeSymbol(NewsFeat{}, Features(series(100, calm(90), nil)))
+	for k, l := range Lights(s) {
+		if l.Color != "green" {
+			t.Errorf("잔잔한데 %s=%+v (%+v)", k, l, s)
+		}
+	}
+}
+
+func TestNoPriceUsesNewsOnly(t *testing.T) {
+	s := ComputeSymbol(NewsFeat{Neg: 200, NRecent: 1, NWeek: 1, Sentiment: -0.8}, PriceFeat{})
+	if s.Panic < 90 || s.Volatility != 0 {
+		t.Errorf("%+v", s)
+	}
+	if s.Buzz > 30 {
+		t.Errorf("기사 1건으로 과열 판정: %d", s.Buzz)
+	}
+}
+
+func TestRSI(t *testing.T) {
+	up := make([]float64, 30)
+	for i := range up {
+		up[i] = float64(100 + i)
+	}
+	if rsi(up, 14) != 100 {
+		t.Error("계속 오르면 RSI 100")
+	}
+	if v := rsi([]float64{1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2}, 14); v < 40 || v > 60 {
+		t.Errorf("오르내림 반복 RSI %v", v)
+	}
+}
+
+func TestKimchi(t *testing.T) {
+	k, ok := KimchiPremium(147_000_000, 100_000, 1400)
+	if !ok || k != 5 || KimchiLight(k).Color != "yellow" {
+		t.Errorf("%v %v", k, KimchiLight(k))
+	}
+	if KimchiLight(-3.5).Color != "red" || KimchiLight(0.8).Color != "green" {
+		t.Error("김프 신호등")
+	}
+	if _, ok := KimchiPremium(1, 0, 1400); ok {
+		t.Error("달러 시세 없으면 계산하면 안 돼요")
+	}
+}
+
+func TestComputeMarkets(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	crash := series(100, append(calm(80), -0.05, -0.06, -0.08, -0.07, -0.1), map[int]float64{84: 8000})
+	candles := map[string][]Candle{
+		"000660": crash, "005930": crash, "KOSPI": crash,
+		"NVDA": series(100, calm(90), nil), "SPY": series(100, calm(90), nil),
+		"BTC": series(147_000_000, calm(90), nil),
+	}
+	nf := map[string]NewsFeat{"000660": {Neg: 150, NRecent: 5, NWeek: 6, Sentiment: -0.8}}
+	mf := []MacroFeat{{Region: "국내", Pressure: 300, Events: []string{"fx_shock"}}}
+	btcClose := candles["BTC"][len(candles["BTC"])-1].Close
+	quotes := map[string]float64{"VIX": 15, "USDKRW": 1400, "BTC_USD": btcClose / 1400 / 1.02}
+	snap := Compute(cat, candles, nf, mf, quotes, time.Now())
+
+	if len(snap.Symbols) != len(cat) || len(snap.Markets) != 4 {
+		t.Fatalf("%d %d", len(snap.Symbols), len(snap.Markets))
+	}
+	m := map[string]MarketRow{}
+	for _, r := range snap.Markets {
+		m[r.Market] = r
+	}
+	if m["KR"].Panic <= m["US"].Panic {
+		t.Errorf("국내 폭락인데 KR %d <= US %d", m["KR"].Panic, m["US"].Panic)
+	}
+	if m["KR"].Macro < 80 || m["US"].Macro > 20 {
+		t.Errorf("거시: KR %d US %d", m["KR"].Macro, m["US"].Macro)
+	}
+	if m["CRYPTO"].Kimchi == nil || math.Abs(*m["CRYPTO"].Kimchi-2) > 0.01 {
+		t.Errorf("김프 %v", m["CRYPTO"].Kimchi)
+	}
+	top := m["KR"].Details["top_panic"].([]string)
+	if top[0] != "000660" {
+		t.Errorf("패닉 1위가 하이닉스가 아님: %v", top)
+	}
+}
+
+func TestBacktestBuckets(t *testing.T) {
+	// 급락 뒤 계속 빠지는 패턴을 섞어서, 높은 점수 구간의 급락 비율이 더 높게 나오는지
+	var rets []float64
+	for k := 0; k < 6; k++ {
+		rets = append(rets, calm(60)...)
+		rets = append(rets, -0.05, -0.06, -0.07, -0.06, -0.05, -0.04, -0.03, -0.02)
+	}
+	bs := EvalBacktest(map[string][]Candle{"X": series(100, rets, nil)})
+	low, high := bs[0], bs[2]
+	high.N += bs[3].N
+	high.BigDrop += bs[3].BigDrop
+	if low.N == 0 || high.N == 0 {
+		t.Fatalf("구간 비어있음: %v", bs)
+	}
+	if float64(high.BigDrop)/float64(high.N) <= float64(low.BigDrop)/float64(low.N) {
+		t.Errorf("높은 점수 구간 급락률이 더 낮음: %v", bs)
+	}
+}
+
+func TestParsers(t *testing.T) {
+	y := `{"chart":{"result":[{"meta":{"gmtoffset":32400},"timestamp":[1764892800,1764979200,1765065600],
+	"indicators":{"quote":[{"open":[1,2,null],"high":[1,2,null],"low":[1,2,null],"close":[10,11,null],"volume":[5,6,null]}]}}],"error":null}}`
+	cs, err := parseYahoo([]byte(y))
+	if err != nil || len(cs) != 2 || cs[1].Close != 11 || cs[0].Date != "2025-12-05" {
+		t.Fatalf("yahoo %+v %v", cs, err)
+	}
+	if _, err := parseYahoo([]byte(`{"chart":{"result":null,"error":{"description":"No data found"}}}`)); err == nil {
+		t.Error("야후 에러를 못 잡음")
+	}
+	u := `[{"candle_date_time_kst":"2026-12-06T09:00:00","opening_price":1,"high_price":2,"low_price":1,"trade_price":2,"candle_acc_trade_volume":9},
+	{"candle_date_time_kst":"2026-12-05T09:00:00","opening_price":1,"high_price":1,"low_price":1,"trade_price":1,"candle_acc_trade_volume":3}]`
+	cs, err = parseUpbit([]byte(u))
+	if err != nil || cs[0].Date != "2026-12-05" || cs[1].Close != 2 {
+		t.Fatalf("upbit %+v %v", cs, err)
+	}
+	if v, err := parseCoinbase([]byte(`{"price":"97123.45"}`)); err != nil || v != 97123.45 {
+		t.Fatalf("coinbase %v %v", v, err)
+	}
+}
+
+func TestQuoteSources(t *testing.T) {
+	cat, _ := catalog.Load()
+	want := map[string]string{"005930": "yahoo:005930.KS", "247540": "yahoo:247540.KQ", "NVDA": "yahoo:NVDA",
+		"BTC": "upbit:KRW-BTC", "BNB": "yahoo:BNB-USD", "KOSPI": "yahoo:^KS11"}
+	for _, s := range cat {
+		if w, ok := want[s.Symbol]; ok {
+			src, id := s.QuoteSource()
+			if src+":"+id != w {
+				t.Errorf("%s → %s:%s, want %s", s.Symbol, src, id, w)
+			}
+		}
+	}
+}

@@ -2,14 +2,16 @@ package main
 
 import (
 	"embed"
+
 	"encoding/json"
 	"fmt"
+	"panicradar/internal/catalog"
 	"regexp"
 	"strings"
 	"unicode"
 )
 
-//go:embed data/symbols.json data/events.json
+//go:embed data/events.json
 var dataFS embed.FS
 
 type Symbol struct {
@@ -119,12 +121,13 @@ func newMatcher(words []string) matcher {
 func LoadDict() (*Dict, error) {
 	d := &Dict{bySymbol: map[string]*Symbol{}, bySector: map[string][]*Symbol{}}
 
-	b, err := dataFS.ReadFile("data/symbols.json")
+	cat, err := catalog.Load()
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(b, &d.Symbols); err != nil {
-		return nil, fmt.Errorf("symbols.json: %w", err)
+	for _, c := range cat {
+		d.Symbols = append(d.Symbols, &Symbol{Symbol: c.Symbol, Name: c.Name, Market: c.Market,
+			Sector: c.Sector, Aliases: c.Aliases, Exclude: c.Exclude})
 	}
 	for _, s := range d.Symbols {
 		var en []string
@@ -143,7 +146,7 @@ func LoadDict() (*Dict, error) {
 		d.bySector[s.Sector] = append(d.bySector[s.Sector], s)
 	}
 
-	b, err = dataFS.ReadFile("data/events.json")
+	b, err := dataFS.ReadFile("data/events.json")
 	if err != nil {
 		return nil, err
 	}

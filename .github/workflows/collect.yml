@@ -1,4 +1,4 @@
-name: collect-and-analyze
+name: collect-analyze-risk
 
 on:
   schedule:
@@ -33,3 +33,8 @@ jobs:
           # 유료 AI를 켤 때만 Secrets/Variables에 추가하세요 (없으면 무료 룰 엔진)
           ANALYZER_MODE: ${{ vars.ANALYZER_MODE }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - name: risk (신호등 지표, 무료 시세)
+        run: go run ./risk -once
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
