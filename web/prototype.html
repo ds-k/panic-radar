@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>패닉레이더</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+/* VOICE: 토스증권처럼 차분하고 친절한 금융 앱. 숫자가 주인공.
+   IDEA: 뉴스 → 종목으로 이어지는 '위험 레이더' 계기판
+   PICTURE: 첫 화면의 큰 반원 게이지 + 시장별 위험도
+   COLOUR/TYPE: 흰 카드 on #F2F4F6, 토스 블루 #3182F6, 위험 레드 #F04452, Pretendard
+   LAYOUT: 모바일 앱 같은 단일 컬럼 카드 스택, 넓은 화면은 2열 */
+:root{color-scheme:light dark;--bg:light-dark(#F2F4F6,#101013);--card:light-dark(#fff,#1B1C20);--ink:light-dark(#191F28,#ECEEF1);--sub:light-dark(#6B7684,#9AA3AE);--line:light-dark(#EEF0F3,#2A2C31);--chip:light-dark(#F2F4F6,#26282D);--blue:#3182F6;--red:#F04452;--amber:#FF9F1A;--green:#1FBF75}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Pretendard,-apple-system,"Apple SD Gothic Neo",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px 80px}
+.card{background:var(--card);border-radius:24px;padding:24px 22px;margin-top:12px}
+h2{font-size:20px;font-weight:700;margin:0 0 4px;letter-spacing:-.02em}
+.muted{color:var(--sub);font-size:14px}
+.up{color:var(--red)}.down{color:var(--blue)}
+html{scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px)}
+.top .in{max-width:1080px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.logo{font-weight:800;font-size:19px;letter-spacing:-.03em;display:flex;align-items:center;gap:8px}
+.logo i{width:22px;height:22px;border-radius:7px;background:var(--blue);display:inline-grid;place-items:center}
+.nav{display:flex;gap:4px;overflow-x:auto;margin-left:auto}
+.nav a{flex:none;padding:8px 12px;border-radius:10px;color:var(--sub);text-decoration:none;font-weight:600;font-size:15px}
+.nav a:hover{background:var(--chip);color:var(--ink)}
+.demo{font-size:13px;color:var(--sub);text-align:center;padding:6px 0 0}
+</style>
+<header class="top"><div class="in">
+  <div class="logo"><i><svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M6 6L9.5 2.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg></i>패닉레이더</div>
+  <nav class="nav"><a href="#home">홈</a><a href="#news">뉴스</a><a href="#stocks">종목</a><a href="#roadmap">로드맵</a></nav>
+</div></header>
+
+<main class="wrap">
+<p class="demo">지금은 샘플 데이터로 동작하는 1단계 프로토타입이에요</p>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px}
+.hero .card{margin-top:0}
+.gwrap{position:relative;max-width:360px;margin:12px auto 0}
+.gwrap svg{width:100%;display:block}
+.gnum{position:absolute;left:0;right:0;bottom:4px;text-align:center}
+.gnum b{display:block;font-size:clamp(48px,11vw,64px);font-weight:800;letter-spacing:-.04em;line-height:1}
+.badge{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:999px;font-size:14px;font-weight:700;background:color-mix(in srgb,var(--amber) 16%,transparent);color:var(--amber)}
+.delta{margin-top:14px;text-align:center;font-size:15px}
+.mk{display:grid;gap:4px}
+.mrow{display:grid;grid-template-columns:5.5em minmax(0,1fr) 2.6em;align-items:center;gap:12px;padding:12px 0}
+.mrow+.mrow{border-top:1px solid var(--line)}
+.mrow span{font-weight:600}
+.bar{height:10px;border-radius:99px;background:var(--chip);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px}
+.mrow b{text-align:right;font-size:18px}
+.trend{position:relative;height:120px;margin-top:10px}
+.trend svg{position:absolute;inset:0;width:100%;height:100%}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="home" class="hero" style="margin-top:12px">
+  <div class="card">
+    <h2>오늘의 패닉셀 위험도</h2>
+    <div class="muted">전 세계 뉴스 1,284건을 분석했어요 · 15:20 기준</div>
+    <div class="gwrap">
+      <svg viewBox="0 0 200 116" aria-hidden="true">
+        <defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#1FBF75"/><stop offset=".5" stop-color="#FFC21A"/><stop offset="1" stop-color="#F04452"/></linearGradient></defs>
+        <path d="M16 104 A84 84 0 0 1 184 104" fill="none" stroke="var(--chip)" stroke-width="16" stroke-linecap="round"/>
+        <path id="garc" d="M16 104 A84 84 0 0 1 184 104" fill="none" stroke="url(#gg)" stroke-width="16" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+      </svg>
+      <div class="gnum"><b id="gval">0</b><span class="badge" id="glabel">경계</span></div>
+    </div>
+    <div class="delta">어제보다 <b class="up">+7점</b> 올랐어요</div>
+  </div>
+  <div class="card">
+    <h2>시장별 위험도</h2>
+    <div class="mk" id="mk"></div>
+    <div class="muted" style="margin-top:14px">최근 7일 흐름</div>
+    <div class="trend"><svg id="trend"></svg></div>
+  </div>
+</section>
+
+<style>
+.chips{display:flex;gap:8px;overflow-x:auto;margin:14px 0 4px;padding-bottom:2px}
+.chips button{flex:none;border:0;background:var(--chip);padding:9px 14px;border-radius:12px;font-weight:600;font-size:15px;color:var(--sub);min-height:40px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.nitem{padding:18px 0;border-top:1px solid var(--line)}
+.nitem:first-of-type{border-top:0}
+.nmeta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--sub)}
+.imp{font-weight:700;padding:2px 8px;border-radius:6px;font-size:12px}
+.nt{font-size:17px;font-weight:700;margin:6px 0 4px;letter-spacing:-.01em;line-height:1.4}
+.ns{font-size:15px;color:var(--sub);margin:0}
+.tks{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.tk{border:0;background:var(--chip);border-radius:8px;padding:6px 10px;font-size:14px;font-weight:600;white-space:nowrap}
+.tk em{font-style:normal;margin-left:4px}
+</style>
+<section id="news" class="card">
+  <h2>위험도를 움직인 뉴스</h2>
+  <div class="muted">AI가 영향 받을 종목까지 연결해 두었어요</div>
+  <div class="chips" id="nchips"></div>
+  <div id="nlist"></div>
+</section>
+
+<style>
+.srow{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 8px;margin:0 -8px;border-radius:14px;border:0;background:none;width:calc(100% + 16px);text-align:left}
+.srow:hover{background:var(--chip)}
+.ava{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff}
+.sname{font-weight:700;font-size:16px}
+.ssub{font-size:13px;color:var(--sub)}
+.sr{text-align:right}
+.sr b{font-size:17px;display:block}
+.rk{font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.sort{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+</style>
+<section id="stocks" class="card">
+  <div class="sort"><div><h2>패닉셀 위험 종목</h2><div class="muted">위험도 높은 순 · 눌러서 이유 보기</div></div></div>
+  <div class="chips" id="schips"></div>
+  <div id="slist"></div>
+</section>
+
+<style>
+.road{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin-top:16px}
+.step{background:var(--chip);border-radius:18px;padding:18px}
+.step h3{margin:6px 0 6px;font-size:17px}
+.step ul{margin:0;padding-left:18px;font-size:15px;color:var(--sub)}
+.st{font-size:12px;font-weight:700;padding:3px 9px;border-radius:6px}
+.now{background:var(--blue);color:#fff}.next{background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--blue)}.later{background:var(--line);color:var(--sub)}
+details{margin-top:16px;font-size:15px}
+summary{cursor:pointer;font-weight:700;padding:8px 0}
+pre{background:var(--chip);padding:14px;border-radius:12px;font-size:13px;overflow-x:auto}
+</style>
+<section id="roadmap" class="card">
+  <h2>만들어 갈 순서</h2>
+  <div class="muted">한 단계씩 뾰족하게 끝내고 다음으로 넘어가요</div>
+  <div class="road" id="road"></div>
+  <details>
+    <summary>위험도는 이렇게 계산해요 (초안)</summary>
+<pre>뉴스 점수 = 영향도(0~100) × 부정 감성(0~1) × 출처 신뢰도 × 시간 감쇠(반감기 6h)
+종목 위험도 = Σ(연결된 뉴스 점수 × 연결 강도) 정규화
+             + 시세 보정(변동성 급등, 거래량 급증, 갭하락)
+시장 위험도 = 시가총액 가중 평균 + 거시 이벤트(금리·전쟁·규제) 가산점</pre>
+  </details>
+  <p class="muted" style="margin-top:12px">투자 판단 참고용 정보이며 투자 권유가 아니에요.</p>
+</section>
+</main>
+
+<style>
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20;align-items:flex-end;justify-content:center}
+.sheet-bg.on{display:flex}
+.sheet{background:var(--card);width:100%;max-width:560px;max-height:86vh;overflow-y:auto;border-radius:28px 28px 0 0;padding:12px 22px 32px;animation:up .25s ease}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 14px}
+.shead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.x{border:0;background:var(--chip);border-radius:50%;width:44px;height:44px;font-size:20px;flex:none}
+.big{font-size:44px;font-weight:800;letter-spacing:-.04em;line-height:1.1}
+.chain{margin-top:18px;display:grid;gap:10px}
+.link{background:var(--chip);border-radius:16px;padding:14px}
+.path{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;font-weight:600;margin-top:8px}
+.path span{background:var(--card);padding:4px 8px;border-radius:7px}
+.ai{margin-top:16px;padding:16px;border-radius:16px;background:color-mix(in srgb,var(--blue) 9%,transparent);font-size:15px}
+</style>
+<div class="sheet-bg" id="sbg" role="dialog" aria-modal="true" aria-labelledby="stitle"><div class="sheet" id="sheet"></div></div>
+
+<script>
+{
+const news=[
+ {id:1,t:'12분 전',src:'Reuters',mk:'미국',title:'연준 위원 "금리 인하 서두를 이유 없다" 매파 발언',sum:'인플레이션 재반등 우려를 언급하며 내년 상반기 인하 기대를 낮췄어요.',imp:86,tags:['금리','거시'],links:[['NVDA',.8],['TSLA',.7],['BTC',.6],['QQQ',.9]],path:['금리 인하 지연','성장주 할인율 상승']},
+ {id:2,t:'34분 전',src:'연합뉴스',mk:'국내',title:'반도체 수출 규제 추가 강화 검토 보도',sum:'대중국 장비·고대역폭 메모리 수출 범위를 넓히는 방안이 논의되고 있다고 전해졌어요.',imp:81,tags:['반도체','규제'],links:[['005930',.9],['000660',.95],['NVDA',.5]],path:['수출 규제','메모리 매출 감소 우려']},
+ {id:3,t:'1시간 전',src:'CoinDesk',mk:'코인',title:'대형 거래소 해킹 의심 출금 감지, 입출금 일시 중단',sum:'핫월렛에서 비정상 출금이 감지돼 조사 중이에요. 피해 규모는 아직 확인되지 않았어요.',imp:78,tags:['보안','거래소'],links:[['BTC',.6],['ETH',.8],['SOL',.7]],path:['거래소 신뢰 하락','코인 매도 압력']},
+ {id:4,t:'2시간 전',src:'Bloomberg',mk:'미국',title:'전기차 보조금 축소 법안 상원 통과 가능성',sum:'세액공제 축소가 현실화되면 내년 판매 전망이 하향될 수 있어요.',imp:72,tags:['정책','전기차'],links:[['TSLA',.9],['373220',.8]],path:['보조금 축소','EV 수요 둔화']},
+ {id:5,t:'3시간 전',src:'한국경제',mk:'국내',title:'원·달러 환율 1,450원 돌파, 외국인 순매도 확대',sum:'달러 강세에 외국인 자금이 3거래일 연속 빠져나갔어요.',imp:68,tags:['환율','수급'],links:[['005930',.6],['000660',.6],['035420',.5]],path:['원화 약세','외국인 이탈']},
+ {id:6,t:'5시간 전',src:'Nikkei',mk:'해외',title:'중동 해상 물류 차질 재발, 유가 4% 급등',sum:'주요 항로 선박 우회가 늘며 운임과 유가가 함께 올랐어요.',imp:64,tags:['지정학','원자재'],links:[['QQQ',.4],['BTC',.3],['035420',.2]],path:['유가 상승','인플레 재점화']}
+];
+const stocks=[
+ {tk:'000660',name:'SK하이닉스',mk:'국내',price:'178,400원',chg:-3.2,risk:84,col:'#E2231A',ai:'수출 규제 강화 보도가 HBM 매출 기대를 직접 건드렸고, 환율 상승으로 외국인 매도까지 겹쳤어요. 두 뉴스가 같은 방향이라 위험도가 크게 올랐어요.'},
+ {tk:'ETH',name:'이더리움',mk:'코인',price:'4,920,000원',chg:-5.1,risk:81,col:'#627EEA',ai:'거래소 해킹 의심 이슈로 알트코인 매도 압력이 커졌어요. 피해 규모가 밝혀지기 전까지 변동성이 클 수 있어요.'},
+ {tk:'TSLA',name:'테슬라',mk:'미국',price:'$312.40',chg:-2.8,risk:79,col:'#CC0000',ai:'매파 발언(할인율 상승)과 보조금 축소 법안이 동시에 부정적으로 작용하고 있어요.'},
+ {tk:'005930',name:'삼성전자',mk:'국내',price:'58,900원',chg:-1.9,risk:74,col:'#1428A0',ai:'반도체 규제와 외국인 순매도 영향을 받고 있지만, 사업 구조가 분산돼 있어 하이닉스보다는 영향이 작게 잡혔어요.'},
+ {tk:'NVDA',name:'엔비디아',mk:'미국',price:'$171.20',chg:-2.1,risk:72,col:'#76B900',ai:'금리 기대 후퇴로 고밸류 성장주 할인율이 오르고, 수출 규제 이슈가 간접적으로 연결돼 있어요.'},
+ {tk:'SOL',name:'솔라나',mk:'코인',price:'268,000원',chg:-4.4,risk:70,col:'#9945FF',ai:'거래소 보안 이슈의 2차 영향권이에요. 해당 거래소 거래 비중이 높은 편이라 연결 강도가 높게 잡혔어요.'},
+ {tk:'BTC',name:'비트코인',mk:'코인',price:'138,200,000원',chg:-2.3,risk:66,col:'#F7931A',ai:'해킹 이슈와 금리 뉴스가 겹쳤지만, 대장 코인이라 상대적으로 덜 흔들리는 패턴이에요.'},
+ {tk:'373220',name:'LG에너지솔루션',mk:'국내',price:'362,000원',chg:-2.6,risk:63,col:'#A50034',ai:'미국 전기차 보조금 축소 법안이 주요 고객사 수요 전망에 영향을 줄 수 있어요.'},
+ {tk:'QQQ',name:'나스닥100 ETF',mk:'미국',price:'$498.10',chg:-1.4,risk:58,col:'#0B5CAB',ai:'개별 이슈보다 금리와 유가 같은 거시 뉴스에 반응하고 있어요.'},
+ {tk:'035420',name:'NAVER',mk:'국내',price:'201,500원',chg:-.8,risk:41,col:'#03C75A',ai:'환율과 수급 영향만 약하게 연결돼 있어 위험도는 낮은 편이에요.'}
+];
+const mkts=[['국내주식',62],['미국주식',71],['코인',78]];
+const trend=[41,45,44,52,58,61,68];
+const days=['월','화','수','목','금','토','일'];
+const roadmap=[
+ ['now','1단계','화면 프로토타입',['토스증권 스타일 UI','데이터 구조 확정(뉴스·종목·연결)','위험도 공식 초안']],
+ ['next','2단계','뉴스 싹쓸이 수집기',['RSS(연합·한경·Reuters 등) + GDELT + 네이버 뉴스 API + CryptoPanic','Go 수집기 → Supabase 저장','URL·문장 유사도로 중복 제거']],
+ ['later','3단계','AI 분석 엔진',['LLM으로 이벤트·감성·영향도 추출','종목 마스터(KRX·미국·코인) 매핑','섹터·공급망 그래프로 2차 연결']],
+ ['later','4단계','위험도 엔진',['뉴스 점수 + 시세(변동성·거래량) 결합','과거 급락장으로 백테스트','점수 보정 및 기준선 설정']],
+ ['later','5단계','Next.js 서비스',['실시간 대시보드·관심종목','텔레그램/푸시 급등 알림','Vercel 배포']],
+ ['later','6단계','운영 다듬기',['API 비용 관리·캐싱','뉴스 저작권: 제목·요약·링크만','투자 권유 아님 고지']]
+];
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rc=r=>r>=75?'var(--red)':r>=60?'var(--amber)':r>=45?'#E6B800':'var(--green)';
+const rl=r=>r>=75?'위험':r>=60?'경계':r>=45?'주의':'안정';
+const tint=c=>`background:color-mix(in srgb,${c} 15%,transparent);color:${c}`;
+const byTk=Object.fromEntries(stocks.map(s=>[s.tk,s]));
+
+// 게이지
+const G=68;
+requestAnimationFrame(()=>{
+  const arc=$('#garc');let v=0;
+  const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const step=()=>{v=reduce?G:Math.min(G,v+2);arc.setAttribute('stroke-dasharray',v+' 100');$('#gval').textContent=v;if(v<G)requestAnimationFrame(step)};step();
+});
+$('#glabel').textContent=rl(G);$('#glabel').style.cssText=tint(rc(G));
+
+$('#mk').innerHTML=mkts.map(([n,v])=>`<div class="mrow"><span>${n}</span><div class="bar"><i style="width:${v}%;background:${rc(v)}"></i></div><b style="color:${rc(v)}">${v}</b></div>`).join('');
+
+const ts=$('#trend');
+const drawTrend=()=>{
+  const W=ts.clientWidth,H=ts.clientHeight,p=14,min=30,max=80;
+  const x=i=>p+i*(W-2*p)/(trend.length-1),y=v=>H-22-(v-min)/(max-min)*(H-36);
+  const d=trend.map((v,i)=>(i?'L':'M')+x(i)+' '+y(v)).join(' ');
+  ts.innerHTML=`<path d="${d} L${x(6)} ${H-22} L${x(0)} ${H-22}Z" fill="var(--red)" opacity=".08"/><path d="${d}" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linejoin="round"/>`+
+   trend.map((v,i)=>`<text x="${x(i)}" y="${H-4}" text-anchor="middle" font-size="12" fill="var(--sub)">${days[i]}</text>`).join('')+
+   `<circle cx="${x(6)}" cy="${y(68)}" r="5" fill="var(--red)" stroke="var(--card)" stroke-width="2"/><text x="${x(6)-8}" y="${y(68)-10}" text-anchor="end" font-size="13" font-weight="700" fill="var(--red)">68</text>`;
+};
+const tro=new ResizeObserver(drawTrend);tro.observe(ts);
+
+// 필터 칩
+const filters=['전체','국내','미국','코인'];
+let nf='전체',sf='전체';
+const chips=(el,cur,cb)=>{el.innerHTML=filters.map(f=>`<button aria-pressed="${f===cur}" data-f="${f}">${f}</button>`).join('');el.onclick=e=>{const b=e.target.closest('button');if(b)cb(b.dataset.f)}};
+
+const renderNews=()=>{
+  chips($('#nchips'),nf,f=>{nf=f;renderNews()});
+  const list=news.filter(n=>nf==='전체'||n.mk===nf||(nf==='미국'&&n.mk==='해외')||n.links.some(([tk])=>byTk[tk]?.mk===nf));
+  $('#nlist').innerHTML=list.map(n=>`<article class="nitem">
+    <div class="nmeta"><span class="imp" style="${tint(rc(n.imp))}">영향도 ${n.imp}</span><span>${esc(n.src)}</span><span>·</span><span>${n.t}</span><span>·</span><span>${n.tags.map(esc).join(' · ')}</span></div>
+    <div class="nt">${esc(n.title)}</div><p class="ns">${esc(n.sum)}</p>
+    <div class="tks">${n.links.map(([tk])=>{const s=byTk[tk];return s?`<button class="tk" data-tk="${tk}">${esc(s.name)}<em class="${s.chg<0?'down':'up'}">${s.chg>0?'+':''}${s.chg}%</em></button>`:''}).join('')}</div>
+  </article>`).join('')||'<p class="muted">해당 시장 뉴스가 아직 없어요</p>';
+};
+const renderStocks=()=>{
+  chips($('#schips'),sf,f=>{sf=f;renderStocks()});
+  $('#slist').innerHTML=stocks.filter(s=>sf==='전체'||s.mk===sf).sort((a,b)=>b.risk-a.risk).map(s=>{
+    const cnt=news.filter(n=>n.links.some(l=>l[0]===s.tk)).length;
+    return `<button class="srow" data-tk="${s.tk}"><div class="ava" style="background:${s.col}">${esc(s.name.slice(0,1))}</div>
+     <div><div class="sname">${esc(s.name)}</div><div class="ssub">${s.price} <span class="${s.chg<0?'down':'up'}">${s.chg>0?'+':''}${s.chg}%</span> · 관련 뉴스 ${cnt}건</div></div>
+     <div class="sr"><b style="color:${rc(s.risk)}">${s.risk}</b><span class="rk" style="${tint(rc(s.risk))}">${rl(s.risk)}</span></div></button>`}).join('');
+};
+renderNews();renderStocks();
+
+$('#road').innerHTML=roadmap.map(([c,n,t,items])=>`<div class="step"><span class="st ${c}">${n}${c==='now'?' · 지금':''}</span><h3>${t}</h3><ul>${items.map(i=>`<li>${i}</li>`).join('')}</ul></div>`).join('');
+
+// 상세 시트
+const sbg=$('#sbg'),sheet=$('#sheet');
+const open=tk=>{
+  const s=byTk[tk];if(!s)return;
+  const rel=news.filter(n=>n.links.some(l=>l[0]===tk)).map(n=>({n,w:n.links.find(l=>l[0]===tk)[1]})).sort((a,b)=>b.n.imp*b.w-a.n.imp*a.w);
+  sheet.innerHTML=`<div class="grab"></div><div class="shead"><div><div class="muted">${s.mk} · ${s.tk}</div><h2 id="stitle" style="font-size:22px">${esc(s.name)}</h2><div class="ssub">${s.price} <span class="${s.chg<0?'down':'up'}">${s.chg>0?'+':''}${s.chg}%</span></div></div><button class="x" aria-label="닫기">×</button></div>
+   <div style="margin-top:16px" class="muted">패닉셀 위험도</div><div class="big" style="color:${rc(s.risk)}">${s.risk}<span style="font-size:18px;margin-left:8px">${rl(s.risk)}</span></div>
+   <div class="ai"><b>AI 해석</b><br>${esc(s.ai)}</div>
+   <div class="chain"><b style="margin-top:6px">이 뉴스들이 영향을 줬어요</b>${rel.map(({n,w})=>`<div class="link"><div class="nmeta"><span class="imp" style="${tint(rc(n.imp))}">기여 ${Math.round(n.imp*w)}</span><span>${esc(n.src)} · ${n.t}</span></div><div style="font-weight:700;margin-top:6px">${esc(n.title)}</div>
+     <div class="path">${n.path.map(p=>`<span>${esc(p)}</span>→`).join('')}<span style="color:${rc(s.risk)}">${esc(s.name)}</span></div></div>`).join('')}</div>`;
+  sbg.classList.add('on');sheet.querySelector('.x').focus();
+};
+const close=()=>sbg.classList.remove('on');
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-tk]');if(t){open(t.dataset.tk);return}
+  if(e.target===sbg||e.target.closest('.x'))close();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+}
+</script>
+</body>
+</html>

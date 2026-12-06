@@ -1,0 +1,37 @@
+{
+  "rss": [
+    {"name": "연합뉴스 경제", "url": "https://www.yna.co.kr/rss/economy.xml", "region": "국내", "lang": "ko"},
+    {"name": "연합뉴스 국제", "url": "https://www.yna.co.kr/rss/international.xml", "region": "해외", "lang": "ko"},
+    {"name": "한국경제 증권", "url": "https://www.hankyung.com/feed/finance", "region": "국내", "lang": "ko"},
+    {"name": "한국경제 경제", "url": "https://www.hankyung.com/feed/economy", "region": "국내", "lang": "ko"},
+    {"name": "매일경제 증권", "url": "https://www.mk.co.kr/rss/50200011/", "region": "국내", "lang": "ko"},
+    {"name": "CNBC Top News", "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114", "region": "해외", "lang": "en"},
+    {"name": "CNBC Markets", "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=15839069", "region": "해외", "lang": "en"},
+    {"name": "MarketWatch", "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories", "region": "해외", "lang": "en"},
+    {"name": "Yahoo Finance", "url": "https://finance.yahoo.com/news/rssindex", "region": "해외", "lang": "en"},
+    {"name": "Investing.com", "url": "https://www.investing.com/rss/news.rss", "region": "해외", "lang": "en"},
+    {"name": "Federal Reserve", "url": "https://www.federalreserve.gov/feeds/press_all.xml", "region": "해외", "lang": "en"},
+    {"name": "SEC Press", "url": "https://www.sec.gov/news/pressreleases.rss", "region": "해외", "lang": "en"},
+    {"name": "CoinDesk", "url": "https://www.coindesk.com/arc/outboundfeeds/rss/", "region": "코인", "lang": "en"},
+    {"name": "Cointelegraph", "url": "https://cointelegraph.com/rss", "region": "코인", "lang": "en"},
+    {"name": "Decrypt", "url": "https://decrypt.co/feed", "region": "코인", "lang": "en"}
+  ],
+  "google_news": [
+    {"q": "코스피 OR 코스닥 OR 증시", "lang": "ko", "region": "국내"},
+    {"q": "금리 OR 환율 OR 한국은행", "lang": "ko", "region": "국내"},
+    {"q": "반도체 OR 2차전지 OR 수출규제", "lang": "ko", "region": "국내"},
+    {"q": "비트코인 OR 가상자산 OR 거래소 해킹", "lang": "ko", "region": "코인"},
+    {"q": "stock market OR wall street OR nasdaq", "lang": "en", "region": "해외"},
+    {"q": "federal reserve OR inflation OR rate cut", "lang": "en", "region": "해외"},
+    {"q": "tariff OR sanctions OR export controls", "lang": "en", "region": "해외"},
+    {"q": "site:reuters.com markets", "lang": "en", "region": "해외"},
+    {"q": "bitcoin OR ethereum OR crypto exchange", "lang": "en", "region": "코인"}
+  ],
+  "gdelt": [
+    {"query": "(stocks OR \"stock market\" OR earnings OR \"interest rates\" OR inflation) sourcelang:english", "region": "해외"},
+    {"query": "(war OR sanctions OR tariff OR \"export controls\" OR default) sourcelang:english", "region": "해외"},
+    {"query": "(bitcoin OR ethereum OR crypto OR stablecoin) sourcelang:english", "region": "코인"}
+  ],
+  "naver": ["증시", "코스피", "코스닥", "금리", "환율", "반도체", "공시", "실적", "비트코인", "가상자산"],
+  "cryptopanic": true
+}
