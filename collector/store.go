@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -49,7 +50,10 @@ func (s *Supabase) do(ctx context.Context, method, path string, body any, prefer
 		return nil, err
 	}
 	req.Header.Set("apikey", s.key)
-	req.Header.Set("Authorization", "Bearer "+s.key)
+	// 예전 service_role 키(JWT)만 Authorization에 넣어요. 새 sb_secret_ 키는 apikey 헤더만으로 충분해요
+	if strings.HasPrefix(s.key, "eyJ") {
+		req.Header.Set("Authorization", "Bearer "+s.key)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	if prefer != "" {
 		req.Header.Set("Prefer", prefer)
