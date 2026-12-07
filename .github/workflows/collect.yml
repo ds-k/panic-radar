@@ -9,32 +9,51 @@ concurrency:
   group: collect-news
   cancel-in-progress: false
 
+env:
+  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
 jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      # Secrets가 아직 없으면 실패 대신 안내만 남기고 넘어가요 (실패 메일 폭탄 방지)
+      - name: check secrets
+        id: check
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice title=Secrets 필요::저장소 Settings → Secrets and variables → Actions에 SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY를 넣어주세요. 그 전까지는 수집을 건너뛰어요."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.check.outputs.ok == 'true'
+      - uses: actions/setup-go@v6
+        if: steps.check.outputs.ok == 'true'
         with:
           go-version: "1.24"
-      - run: go run ./collector -once
+          cache: false   # 외부 패키지가 없어서 캐시할 게 없어요
+
+      - name: collect (뉴스 수집)
+        if: steps.check.outputs.ok == 'true'
+        run: go run ./collector -once
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
           NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
           CRYPTOPANIC_TOKEN: ${{ secrets.CRYPTOPANIC_TOKEN }}
+
+      # 앞 단계가 실패해도 뒤 단계는 이미 쌓인 데이터로 계속 돌아요
       - name: analyze (기본 무료 룰 엔진)
+        if: ${{ !cancelled() && steps.check.outputs.ok == 'true' }}
         run: go run ./analyzer -once
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           # 유료 AI를 켤 때만 Secrets/Variables에 추가하세요 (없으면 무료 룰 엔진)
           ANALYZER_MODE: ${{ vars.ANALYZER_MODE }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
       - name: risk (신호등 지표, 무료 시세)
+        if: ${{ !cancelled() && steps.check.outputs.ok == 'true' }}
         run: go run ./risk -once
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
