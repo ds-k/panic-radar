@@ -1,0 +1,131 @@
+/* 토스증권처럼: 흰 카드 on 연회색, 큰 숫자, #3182F6, Pretendard, 상승=빨강 하락=파랑 */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f2f4f6, #101013);
+  --card: light-dark(#fff, #1b1c20);
+  --ink: light-dark(#191f28, #eceef1);
+  --sub: light-dark(#6b7684, #9aa3ae);
+  --line: light-dark(#eef0f3, #2a2c31);
+  --chip: light-dark(#f2f4f6, #26282d);
+  --cloud: light-dark(#dce2ea, #4a505a);
+  --cloud2: light-dark(#a7b0bc, #6b7380);
+  --cloud3: light-dark(#6b7684, #2e3138);
+  --blue: #3182f6;
+  --red: #f04452;
+  --amber: #ff9f1a;
+  --green: #1fbf75;
+}
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: 72px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 8px; }
+h1, h2 { letter-spacing: -0.02em; margin: 0 0 4px; }
+h2 { font-size: 20px; font-weight: 700; }
+.muted { color: var(--sub); font-size: 14px; }
+.pad { padding: 24px 0; }
+.up { color: var(--red); }
+.down { color: var(--blue); }
+.green { color: var(--green); }
+.yellow { color: var(--amber); }
+.red { color: var(--red); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* 헤더 */
+.top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); }
+.top-in { max-width: 1080px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.logo { font-weight: 800; font-size: 19px; letter-spacing: -0.03em; display: flex; align-items: center; gap: 8px; }
+.logo i { width: 24px; height: 24px; border-radius: 7px; background: var(--blue); display: inline-grid; place-items: center; }
+.nav { display: flex; gap: 4px; overflow-x: auto; margin-left: auto; }
+.nav a { flex: none; padding: 8px 12px; border-radius: 10px; color: var(--sub); font-weight: 600; font-size: 15px; }
+.nav a:hover { background: var(--chip); color: var(--ink); }
+
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px 40px; }
+.card { background: var(--card); border-radius: 24px; padding: 24px 22px; margin-top: 12px; }
+.sample-note { margin: 8px 0 0; text-align: center; font-size: 13px; color: var(--sub); }
+
+/* 오늘의 증시 날씨 */
+.hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+.hero .card { margin-top: 0; }
+.wx { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; margin-top: 10px; }
+.wx-art { display: flex; justify-content: center; }
+.wx-art svg { width: 100%; max-width: 240px; height: auto; }
+.wx-label { display: block; font-size: clamp(44px, 10vw, 60px); font-weight: 800; letter-spacing: -0.04em; line-height: 1.05; }
+.wx-sum { font-size: 17px; font-weight: 600; margin: 8px 0 0; }
+.wx-meta { margin-top: 12px; font-size: 15px; color: var(--sub); }
+.wx-meta b { color: var(--ink); }
+.mrow { display: grid; grid-template-columns: 40px 5em minmax(0, 1fr) 2.4em; align-items: center; gap: 12px; padding: 12px 0; }
+.mrow + .mrow { border-top: 1px solid var(--line); }
+.mrow span { font-weight: 600; line-height: 1.3; }
+.mrow small { display: block; font-weight: 500; color: var(--sub); font-size: 13px; }
+.mrow b { text-align: right; font-size: 18px; }
+.bar { height: 10px; border-radius: 99px; background: var(--chip); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 99px; }
+.pill { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--chip); }
+@media (max-width: 760px) { .hero { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) { .wx { grid-template-columns: minmax(0, 1fr); text-align: center; } }
+
+/* 지표 타일 */
+.chips { display: flex; gap: 8px; overflow-x: auto; margin: 14px 0 4px; padding-bottom: 2px; }
+.chips button { flex: none; border: 0; background: var(--chip); padding: 9px 14px; border-radius: 12px; font-weight: 600; font-size: 15px; color: var(--sub); min-height: 40px; }
+.chips button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 10px; margin-top: 14px; }
+.tile { background: var(--chip); border-radius: 18px; padding: 14px 14px 12px; }
+.tile-top { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--sub); }
+.tile b { display: block; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; margin-top: 6px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile small { font-size: 13px; font-weight: 700; }
+.tile p { margin: 6px 0 0; font-size: 13px; color: var(--sub); line-height: 1.4; }
+.dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: currentColor; box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 18%, transparent); }
+.dots { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: block; }
+
+/* 종목 목록 */
+.list { margin-top: 8px; }
+.srow { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 8px; margin: 0 -8px; border-radius: 14px; }
+.srow:hover { background: var(--chip); }
+.srow-ico svg { display: block; }
+.srow-main { display: flex; flex-direction: column; }
+.sname { font-weight: 700; font-size: 16px; }
+.ssub { font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow-right { text-align: right; line-height: 1.2; }
+.srow-right b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+.srow-right small { font-size: 12px; color: var(--sub); }
+.wrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.ghost { border: 0; background: var(--chip); border-radius: 10px; padding: 8px 12px; font-size: 14px; color: var(--sub); min-height: 40px; }
+.more { display: block; text-align: center; margin-top: 8px; padding: 12px; border-radius: 12px; background: var(--chip); font-weight: 600; color: var(--sub); }
+
+/* 뉴스 */
+.nitem { padding: 16px 0; border-top: 1px solid var(--line); }
+.nitem:first-of-type { border-top: 0; }
+.nmeta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--sub); }
+.imp { font-weight: 700; padding: 2px 8px; border-radius: 6px; font-size: 12px; background: color-mix(in srgb, currentColor 14%, transparent); }
+.nt { display: block; font-size: 17px; font-weight: 700; margin: 6px 0 0; line-height: 1.4; }
+.nt:hover { text-decoration: underline; }
+.tks { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.tk { background: var(--chip); border-radius: 8px; padding: 6px 10px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.path { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; margin-top: 8px; color: var(--sub); }
+
+/* 종목 상세 */
+.dhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.dhead h1 { font-size: 26px; }
+.dprice { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.star { display: inline-flex; align-items: center; gap: 6px; border: 0; background: var(--chip); border-radius: 12px; padding: 10px 14px; font-weight: 700; font-size: 14px; min-height: 44px; }
+.star.on { color: var(--ink); }
+.dwx { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.dwx b { display: block; font-size: 32px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+.why { margin-top: 16px; padding: 16px; border-radius: 16px; background: color-mix(in srgb, var(--blue) 9%, transparent); font-size: 15px; }
+.why ul { margin: 6px 0 0; padding-left: 18px; }
+.spark { width: 100%; height: 120px; display: block; margin-top: 10px; }
+.empty { text-align: center; padding: 32px 0; }
+.btn { display: inline-block; margin-top: 12px; padding: 12px 18px; border-radius: 12px; background: var(--blue); color: #fff; font-weight: 700; }
+
+.foot { max-width: 1080px; margin: 0 auto; padding: 8px 16px 48px; font-size: 13px; color: var(--sub); }
+.foot p { margin: 6px 0; }
