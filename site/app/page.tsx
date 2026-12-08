@@ -5,6 +5,7 @@ import type { MarketKey, MarketRow, NewsLink } from "@/lib/types";
 import WeatherIcon from "@/components/WeatherIcon";
 import MarketTabs from "@/components/MarketTabs";
 import StockRow from "@/components/StockRow";
+import { ForecastStrip, OddsNote } from "@/components/Forecast";
 
 export const revalidate = 300; // 5분마다 새로 계산된 값을 반영해요
 
@@ -40,6 +41,8 @@ export default async function Home() {
                 </div>
               </div>
             </div>
+            <ForecastStrip forecast={all.forecast} />
+            <OddsNote odds={all.details?.odds} sample={sample} />
           </div>
           <div className="card">
             <h2>시장별 날씨</h2>
@@ -63,6 +66,11 @@ export default async function Home() {
                   <b className={l.color} title="하락 위험">
                     {m.drop_risk}
                   </b>
+                  {m.forecast?.items?.length ? (
+                    <div className="mfc" style={{ gridColumn: "1 / -1" }}>
+                      <ForecastStrip forecast={m.forecast} compact />
+                    </div>
+                  ) : null}
                 </div>
               );
             })}

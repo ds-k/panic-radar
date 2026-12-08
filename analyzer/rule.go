@@ -35,7 +35,8 @@ type Result struct {
 	Sentiment float64  `json:"sentiment"` // -1 ~ 1
 	Impact    int      `json:"impact"`    // 0 ~ 100
 	Events    []string `json:"events"`
-	Engine    string   `json:"engine"` // rule | llm
+	Engine    string   `json:"engine"`      // rule | llm
+	HalfLifeH float64  `json:"half_life_h"` // 시장 영향이 절반으로 줄어드는 시간
 	Links     []Link   `json:"-"`
 }
 
@@ -233,6 +234,7 @@ func (r *RuleEngine) analyzeOne(n News) Result {
 	for _, e := range events {
 		res.Events = append(res.Events, e.ID)
 	}
+	res.HalfLifeH = d.HalfLife(res.Events)
 	for _, l := range links {
 		res.Links = append(res.Links, *l)
 	}

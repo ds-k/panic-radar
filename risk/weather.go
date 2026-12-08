@@ -24,6 +24,13 @@ func WeatherOf(s Scores, macro int) Weather {
 		risk = 0.6*float64(s.DropRisk) + 0.25*float64(s.Volatility) + 0.15*fear
 	}
 	r := int(math.Round(risk))
+	// 하락 위험이 빨간불이면 날씨도 최소 비, 아주 높으면 폭풍 (요약 문장과 어긋나지 않게)
+	switch {
+	case s.DropRisk >= 80 && r < 70:
+		r = 70
+	case s.DropRisk >= 65 && r < 52:
+		r = 52
+	}
 
 	w := Weather{Risk: r, Summary: summary(s, macro)}
 	switch {

@@ -14,13 +14,20 @@ export type Scores = {
 
 export type MarketKey = "ALL" | "KR" | "US" | "CRYPTO";
 
+export type Forecast = { horizon: "today" | "week" | "month"; label: string; weather: Weather; drop_risk: number };
+export type ForecastSet = { items?: Forecast[]; note?: string };
+
+// "시세 흐름이 비슷했던 날"의 과거 결과
+export type Odds = { horizon: "week" | "month"; pct: number; n: number; days: number; drop: number; text: string };
+
 export type MarketRow = Scores & {
   market: MarketKey;
   macro: number;
   kimchi: number | null;
   weather: Weather;
+  forecast?: ForecastSet;
   levels: Record<string, Light>;
-  details: { top_drop_risk?: string[]; macro_events?: string[] | null; vix?: number; usdkrw?: number };
+  details: { top_drop_risk?: string[]; macro_events?: string[] | null; vix?: number; usdkrw?: number; odds?: Odds[] };
   computed_at: string;
 };
 
@@ -32,8 +39,9 @@ export type BoardRow = Scores & {
   market: "KR" | "US" | "CRYPTO" | "INDEX";
   sector: string;
   weather: Weather;
+  forecast?: ForecastSet;
   levels: Record<string, Light>;
-  details: { price?: PriceFeat; reasons?: string[] };
+  details: { price?: PriceFeat; reasons?: string[]; odds?: Odds[] };
   computed_at: string;
 };
 

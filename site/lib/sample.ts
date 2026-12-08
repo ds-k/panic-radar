@@ -1,5 +1,5 @@
 // 아직 DB에 실제 데이터가 없을 때 보여주는 예시 데이터 (화면에 "예시"라고 표시돼요)
-import type { BoardRow, HistoryPoint, Light, MarketRow, NewsLink, Weather, WeatherCode } from "./types";
+import type { BoardRow, ForecastSet, HistoryPoint, Light, MarketRow, NewsLink, Odds, Weather, WeatherCode } from "./types";
 import { kimchiLight, lightOf } from "./terms";
 
 const LABEL: Record<WeatherCode, [string, string]> = {
@@ -123,6 +123,58 @@ export const SAMPLE_NEWS: NewsLink[] = [
     ["035420", "NAVER", 0.25, 3, "환율 급등·외국인 이탈 → 시장 전체"],
   ]),
 ];
+
+// 기간별 예보 예시: [오늘, 이번 주, 이번 달] 날씨와 하락 위험
+function fc(t: [WeatherCode, number], w: [WeatherCode, number], m: [WeatherCode, number], note: string): ForecastSet {
+  const item = (horizon: "today" | "week" | "month", label: string, [code, v]: [WeatherCode, number]) => ({
+    horizon, label, drop_risk: v, weather: wx(code, v, ""),
+  });
+  return { items: [item("today", "오늘", t), item("week", "이번 주", w), item("month", "이번 달", m)], note };
+}
+const odds = (week: [number, number], month: [number, number], crypto = false): Odds[] => {
+  const u = crypto ? "일" : "거래일";
+  return [
+    { horizon: "week", pct: week[0], n: week[1], days: 5, drop: -0.05,
+      text: `시세 흐름이 비슷했던 날 중 ${week[0]}%는 5${u} 안에 5% 넘게 빠졌어요 (표본 ${week[1]}일)` },
+    { horizon: "month", pct: month[0], n: month[1], days: 20, drop: -0.1,
+      text: `시세 흐름이 비슷했던 날 중 ${month[0]}%는 20${u} 안에 10% 넘게 빠졌어요 (표본 ${month[1]}일)` },
+  ];
+};
+
+const LONG = "금리·정책처럼 오래가는 악재가 섞여 있어 이번 달까지 이어질 수 있어요";
+const SHORT = "단기 충격이 커요. 지금 뉴스만 보면 시간이 지나며 옅어지는 흐름이에요";
+const MID = "이번 주까지는 영향이 남고, 이번 달엔 조금 옅어지는 흐름이에요";
+
+const MARKET_FC: Record<string, [ForecastSet, Odds[]]> = {
+  ALL: [fc(["rain", 66], ["rain", 58], ["cloudy", 47], MID), odds([31, 412], [24, 388])],
+  KR: [fc(["rain", 62], ["rain", 60], ["rain", 56], LONG), odds([28, 356], [22, 330])],
+  US: [fc(["storm", 71], ["rain", 57], ["cloudy", 44], MID), odds([35, 298], [26, 281])],
+  CRYPTO: [fc(["storm", 78], ["cloudy", 41], ["partly_cloudy", 22], SHORT), odds([58, 240], [41, 221], true)],
+};
+for (const m of SAMPLE_MARKETS) {
+  const [f, o] = MARKET_FC[m.market];
+  m.forecast = f;
+  m.details.odds = o;
+}
+
+const BOARD_FC: Record<string, ForecastSet> = {
+  "000660": fc(["storm", 84], ["rain", 74], ["rain", 61], LONG),
+  ETH: fc(["storm", 81], ["cloudy", 38], ["partly_cloudy", 18], SHORT),
+  TSLA: fc(["storm", 79], ["rain", 66], ["rain", 55], LONG),
+  "005930": fc(["rain", 74], ["rain", 63], ["cloudy", 50], LONG),
+  NVDA: fc(["rain", 72], ["rain", 58], ["cloudy", 45], MID),
+  SOL: fc(["rain", 70], ["cloudy", 36], ["partly_cloudy", 17], SHORT),
+  BTC: fc(["rain", 66], ["cloudy", 40], ["partly_cloudy", 22], SHORT),
+  "373220": fc(["cloudy", 63], ["cloudy", 58], ["cloudy", 52], LONG),
+  QQQ: fc(["cloudy", 58], ["cloudy", 49], ["partly_cloudy", 38], MID),
+  "035420": fc(["partly_cloudy", 41], ["partly_cloudy", 30], ["sunny", 18], "큰 변화 없이 점차 맑아지는 흐름이에요"),
+};
+for (const r of SAMPLE_BOARD) {
+  r.forecast = BOARD_FC[r.symbol];
+  const crypto = r.market === "CRYPTO";
+  r.details.odds = r.drop_risk >= 70 ? odds(crypto ? [61, 233] : [44, 187], crypto ? [45, 210] : [33, 170], crypto)
+    : odds(crypto ? [38, 410] : [19, 902], crypto ? [29, 395] : [14, 880], crypto);
+}
 
 export function SAMPLE_HISTORY(end: number): HistoryPoint[] {
   const pts: HistoryPoint[] = [];

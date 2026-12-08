@@ -32,6 +32,7 @@ type Event struct {
 	Polarity     float64            `json:"polarity"` // -1(악재) ~ +1(호재)
 	Severity     float64            `json:"severity"` // 0 ~ 1
 	Macro        bool               `json:"macro"`
+	Horizon      string             `json:"horizon"` // short | medium | long
 	Region       string             `json:"region"`
 	Keywords     []string           `json:"keywords"`
 	Sectors      map[string]float64 `json:"sectors"`
@@ -162,6 +163,9 @@ func LoadDict() (*Dict, error) {
 	d.Events = raw.Events
 	for _, e := range d.Events {
 		e.m = newMatcher(e.Keywords)
+		if _, ok := horizonHours[e.Horizon]; !ok {
+			return nil, fmt.Errorf("이벤트 %s의 horizon이 잘못됐어요: %q", e.ID, e.Horizon)
+		}
 	}
 	d.lexNeg = newMatcher(raw.Lex["neg"])
 	d.lexPos = newMatcher(raw.Lex["pos"])
@@ -186,6 +190,26 @@ func (s *Symbol) match(lower, orig string) bool {
 		}
 	}
 	return s.en != nil && s.en.MatchString(orig)
+}
+
+// 영향이 절반으로 줄어드는 시간(시간 단위)
+var horizonHours = map[string]float64{"short": 12, "medium": 72, "long": 336}
+
+const defaultHalfLife = 12.0 // 이벤트가 없는 일반 기사는 반나절이면 잊혀요
+
+// HalfLife: 기사에 붙은 이벤트 중 가장 오래가는 것 기준
+func (d *Dict) HalfLife(eventIDs []string) float64 {
+	hl := defaultHalfLife
+	for _, id := range eventIDs {
+		for _, e := range d.Events {
+			if e.ID == id {
+				if h, ok := horizonHours[e.Horizon]; ok && h > hl {
+					hl = h
+				}
+			}
+		}
+	}
+	return hl
 }
 
 func (d *Dict) srcWeight(source string) float64 {

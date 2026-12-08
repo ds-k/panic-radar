@@ -8,6 +8,7 @@ import WeatherIcon from "@/components/WeatherIcon";
 import { ScoreTiles } from "@/components/Tiles";
 import Sparkline from "@/components/Sparkline";
 import StarButton from "@/components/StarButton";
+import { ForecastStrip, OddsNote } from "@/components/Forecast";
 
 export const revalidate = 300;
 
@@ -58,6 +59,9 @@ export default async function SymbolPage({ params }: Props) {
             <div>{row.weather.summary}</div>
           </div>
         </div>
+
+        <ForecastStrip forecast={row.forecast} />
+        <OddsNote odds={row.details?.odds} sample={sample} />
 
         <div className="tiles">
           <ScoreTiles scores={row} levels={row.levels} showDesc />

@@ -162,6 +162,7 @@ func (c *ClaudeEngine) parse(text string, ns []News) ([]Result, error) {
 				res.Events = append(res.Events, e)
 			}
 		}
+		res.HalfLifeH = c.D.HalfLife(res.Events)
 		seen := map[string]bool{}
 		for _, l := range r.Links {
 			sym := strings.ToUpper(strings.TrimSpace(l.Symbol))

@@ -198,3 +198,18 @@ func TestSubsidyCutAndDepeg(t *testing.T) {
 		t.Errorf("디페깅 %+v", r)
 	}
 }
+
+func TestHalfLifeByEvent(t *testing.T) {
+	cases := map[string]float64{
+		"Major exchange hacked, withdrawals halted":                12,  // 단기
+		"삼성전자 4분기 어닝쇼크…영업손실 전환":                                    72,  // 중기
+		"SK하이닉스, 美 반도체 수출규제 강화 소식에 주가 급락":                          336, // 장기
+		"지역 축제 성황리에 마무리":                                           12,  // 이벤트 없음
+		"Fed says no rush to cut rates; exchange hacked overnight": 336, // 여러 개면 가장 긴 것
+	}
+	for title, want := range cases {
+		if got := one(t, News{ID: 1, Region: "해외", Title: title}).HalfLifeH; got != want {
+			t.Errorf("%q → %v, want %v", title, got, want)
+		}
+	}
+}

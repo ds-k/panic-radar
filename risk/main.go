@@ -30,6 +30,7 @@ func main() {
 	every := flag.Duration("every", 10*time.Minute, "반복 주기")
 	refresh := flag.Duration("price-refresh", 30*time.Minute, "시세를 다시 받는 최소 간격 (무료 API 배려)")
 	backtestFlag := flag.Bool("backtest", false, "과거 시세로 하락 위험 점수 검증")
+	calibrate := flag.Bool("calibrate", false, "2년 시세로 '비슷한 날의 과거 결과' 통계를 만들어 DB에 저장 (주 1회)")
 	flag.Parse()
 	loadDotEnv(".env")
 
@@ -47,7 +48,7 @@ func main() {
 	case *dry:
 		candles, quotes, failed := fetchAll(ctx, cat, "6mo")
 		log.Printf("시세 %d개 성공 / %d개 실패", len(candles), len(failed))
-		snap := Compute(cat, candles, nil, nil, quotes, time.Now())
+		snap := Compute(cat, candles, nil, nil, quotes, nil, time.Now())
 		printSnapshot(cat, snap)
 		return
 	}
@@ -57,6 +58,19 @@ func main() {
 		log.Fatalf("%v (DB 없이 보려면 -dry)", err)
 	}
 	st := &Store{c: c}
+	if *calibrate {
+		rows := Calibrate(cat, fetchHistory(ctx, cat))
+		if err := st.SaveCalibration(ctx, rows); err != nil {
+			log.Fatalf("통계 저장 실패: %v", err)
+		}
+		for _, r := range rows {
+			if r.N > 0 {
+				log.Printf("[%s/%s] 점수 %d~%d: 표본 %d일 중 %.0f%%가 %d일 안에 %.0f%% 넘게 하락",
+					r.Market, r.Horizon, r.BucketLo, r.BucketHi, r.N, 100*float64(r.Hits)/float64(r.N), r.Days, -r.Threshold*100)
+			}
+		}
+		return
+	}
 	run := func() {
 		if err := runOnce(ctx, st, cat, *refresh); err != nil {
 			log.Printf("실패: %v", err)
@@ -119,7 +133,11 @@ func runOnce(ctx context.Context, st *Store, cat []catalog.Symbol, refresh time.
 	if err != nil {
 		return fmt.Errorf("지표 읽기: %w", err)
 	}
-	snap := Compute(cat, candles, nf, mf, quotes, time.Now().UTC())
+	calib, err := st.LoadCalibration(ctx)
+	if err != nil {
+		log.Printf("과거 통계 읽기 실패(통계 없이 진행): %v", err)
+	}
+	snap := Compute(cat, candles, nf, mf, quotes, calib, time.Now().UTC())
 	notifier := NewNotifierFromEnv() // 텔레그램 키가 없으면 nil → 알림 꺼짐
 	var prev map[string]string
 	if notifier != nil {
@@ -140,6 +158,7 @@ func runOnce(ctx context.Context, st *Store, cat []catalog.Symbol, refresh time.
 		}
 	}
 	for _, m := range snap.Markets {
+		log.Printf("[%s] 예보 %s → %s → %s", m.Market, m.Forecast.Items[0].Weather.Label, m.Forecast.Items[1].Weather.Label, m.Forecast.Items[2].Weather.Label)
 		log.Printf("[%s] %s %s · 하락위험 %d · 공포탐욕 %d · 변동성 %d · 관심도 %d · 과매수 %d · 매크로 %d",
 			m.Market, m.Weather.Emoji, m.Weather.Label, m.DropRisk, m.FearGreed, m.Volatility, m.Attention, m.Overbought, m.Macro)
 	}

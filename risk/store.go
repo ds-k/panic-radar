@@ -151,6 +151,30 @@ type historyRow struct {
 	Kimchi  *float64 `json:"kimchi"`
 }
 
+func (s *Store) SaveCalibration(ctx context.Context, rows []CalibRow) error {
+	_, err := s.c.Do(ctx, http.MethodPost, "/risk_calibration?on_conflict=market,horizon,bucket_lo", rows,
+		"resolution=merge-duplicates,return=minimal")
+	return err
+}
+
+// LoadCalibration: "시장|기간" → 점수 구간들
+func (s *Store) LoadCalibration(ctx context.Context) (map[string][]CalibRow, error) {
+	b, err := s.c.Do(ctx, http.MethodGet, "/risk_calibration?select=*", nil, "")
+	if err != nil {
+		return nil, err
+	}
+	var rows []CalibRow
+	if err := json.Unmarshal(b, &rows); err != nil {
+		return nil, err
+	}
+	out := map[string][]CalibRow{}
+	for _, r := range rows {
+		k := r.Market + "|" + r.Horizon
+		out[k] = append(out[k], r)
+	}
+	return out, nil
+}
+
 // MarketWeather: 직전에 저장된 시장별 날씨 코드 (알림 비교용)
 func (s *Store) MarketWeather(ctx context.Context) (map[string]string, error) {
 	b, err := s.c.Do(ctx, http.MethodGet, "/market_indicators?select=market,weather", nil, "")

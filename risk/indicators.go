@@ -111,8 +111,12 @@ func rsi(c []float64, period int) float64 {
 
 type NewsFeat struct {
 	Symbol      string  `json:"symbol"`
-	Neg         float64 `json:"neg"`          // 24시간 악재 압력 (영향도×연결강도×시간감쇠)
-	Pos         float64 `json:"pos"`          // 24시간 호재 압력
+	Neg         float64 `json:"neg"`      // 24시간 악재 압력 (영향도×연결강도×시간감쇠)
+	Pos         float64 `json:"pos"`      // 24시간 호재 압력
+	NegWeek     float64 `json:"neg_week"` // 3일 뒤에도 남아 있을 악재 압력 (기사별 반감기 반영)
+	PosWeek     float64 `json:"pos_week"`
+	NegMonth    float64 `json:"neg_month"` // 14일 뒤에도 남아 있을 악재 압력
+	PosMonth    float64 `json:"pos_month"`
 	Sentiment   float64 `json:"sentiment"`    // 가중 평균 감성
 	NRecent     int     `json:"n_recent"`     // 24시간 사건 수
 	NWeek       int     `json:"n_week"`       // 7일 사건 수

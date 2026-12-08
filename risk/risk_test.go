@@ -135,7 +135,7 @@ func TestComputeMarkets(t *testing.T) {
 	mf := []MacroFeat{{Region: "국내", Pressure: 300, Events: []string{"fx_shock"}}}
 	btcClose := candles["BTC"][len(candles["BTC"])-1].Close
 	quotes := map[string]float64{"VIX": 15, "USDKRW": 1400, "BTC_USD": btcClose / 1400 / 1.02}
-	snap := Compute(cat, candles, nf, mf, quotes, time.Now())
+	snap := Compute(cat, candles, nf, mf, quotes, nil, time.Now())
 
 	if len(snap.Symbols) != len(cat) || len(snap.Markets) != 4 {
 		t.Fatalf("%d %d", len(snap.Symbols), len(snap.Markets))
@@ -283,5 +283,118 @@ func TestNotifier(t *testing.T) {
 	t.Setenv("TELEGRAM_BOT_TOKEN", "")
 	if NewNotifierFromEnv() != nil {
 		t.Error("키가 없으면 알림이 꺼져 있어야 해요")
+	}
+}
+
+func TestForecastLongVsShortNews(t *testing.T) {
+	calmP := Features(series(100, calm(90), nil))
+	// 같은 크기의 악재지만 하나는 오래가고(정책), 하나는 금방 걷혀요(해킹)
+	longN := NewsFeat{Neg: 120, NegWeek: 100, NegMonth: 60, NRecent: 3, NWeek: 3, Sentiment: -0.7}
+	shortN := NewsFeat{Neg: 120, NegWeek: 2, NegMonth: 0, NRecent: 3, NWeek: 3, Sentiment: -0.7}
+	fs := func(n NewsFeat) ForecastSet {
+		today := ComputeSymbol(n, calmP)
+		per := map[string]Scores{}
+		for _, h := range horizons {
+			per[h.key] = HorizonScores(n, calmP, today, h)
+		}
+		return buildForecast(per, nil)
+	}
+	l, s := fs(longN), fs(shortN)
+	if len(l.Items) != 3 || l.Items[0].Label != "오늘" || l.Items[2].Label != "이번 달" {
+		t.Fatalf("예보 3칸: %+v", l.Items)
+	}
+	if l.Items[2].DropRisk <= s.Items[2].DropRisk+30 {
+		t.Errorf("이번 달: 장기 악재 %d가 단기 악재 %d보다 훨씬 높아야 해요", l.Items[2].DropRisk, s.Items[2].DropRisk)
+	}
+	if l.Items[0].DropRisk != s.Items[0].DropRisk {
+		t.Errorf("오늘은 같아야 해요: %d vs %d", l.Items[0].DropRisk, s.Items[0].DropRisk)
+	}
+	if !strings.Contains(s.Note, "옅어") {
+		t.Errorf("단기 충격 문구: %q (%v)", s.Note, s.Items)
+	}
+}
+
+func TestForecastNote(t *testing.T) {
+	f := func(a, b, c string) []Forecast {
+		return []Forecast{{Weather: Weather{Code: a}}, {Weather: Weather{Code: b}}, {Weather: Weather{Code: c}}}
+	}
+	cases := map[string][]Forecast{
+		"단기 충격":  f("storm", "cloudy", "sunny"),
+		"이번 달까지": f("rain", "rain", "rain"),
+		"이번 주까지": f("storm", "rain", "cloudy"),
+		"장기 악재":  f("partly_cloudy", "cloudy", "rain"),
+		"점차 맑아":  f("cloudy", "partly_cloudy", "sunny"),
+	}
+	for want, items := range cases {
+		if got := forecastNote(items); !strings.Contains(got, want) {
+			t.Errorf("%v → %q, want %q 포함", items, got, want)
+		}
+	}
+}
+
+func TestOddsFor(t *testing.T) {
+	calib := map[string][]CalibRow{
+		"KR|week": {{Market: "KR", Horizon: "week", BucketLo: 0, BucketHi: 20, Days: 5, Threshold: -0.05, N: 900, Hits: 45},
+			{Market: "KR", Horizon: "week", BucketLo: 40, BucketHi: 60, Days: 5, Threshold: -0.05, N: 120, Hits: 50}},
+		"KR|month":    {{Market: "KR", Horizon: "month", BucketLo: 40, BucketHi: 60, Days: 20, Threshold: -0.1, N: 12, Hits: 6}},
+		"CRYPTO|week": {{Market: "CRYPTO", Horizon: "week", BucketLo: 40, BucketHi: 60, Days: 5, Threshold: -0.05, N: 300, Hits: 150}},
+	}
+	o := OddsFor(calib, "KR", 45)
+	if len(o) != 1 || o[0].Pct != 42 || o[0].Horizon != "week" {
+		t.Fatalf("표본 12일인 이번 달은 빼고 이번 주만: %+v", o)
+	}
+	if o[0].Text != "시세 흐름이 비슷했던 날 중 42%는 5거래일 안에 5% 넘게 빠졌어요 (표본 120일)" {
+		t.Errorf("문구 %q", o[0].Text)
+	}
+	if c := OddsFor(calib, "CRYPTO", 50); len(c) != 1 || !strings.Contains(c[0].Text, "5일 안에") {
+		t.Errorf("코인은 거래일 대신 일: %+v", c)
+	}
+	if len(OddsFor(nil, "KR", 45)) != 0 {
+		t.Error("통계가 없으면 아무 말도 안 해요")
+	}
+}
+
+func TestCalibrateGroups(t *testing.T) {
+	cat, _ := catalog.Load()
+	var rets []float64
+	for k := 0; k < 4; k++ {
+		rets = append(rets, calm(60)...)
+		rets = append(rets, -0.05, -0.06, -0.07, -0.06, -0.05, -0.04)
+	}
+	s := series(100, rets, nil)
+	rows := Calibrate(cat, map[string][]Candle{"005930": s, "NVDA": s, "BTC": s})
+	got := map[string]int{}
+	for _, r := range rows {
+		got[r.Market+"|"+r.Horizon] += r.N
+	}
+	if got["ALL|week"] != got["KR|week"]+got["US|week"]+got["CRYPTO|week"] || got["KR|week"] == 0 || got["CRYPTO|month"] == 0 {
+		t.Errorf("시장별 묶음 이상: %v", got)
+	}
+	if len(rows) != 4*2*4 {
+		t.Errorf("4시장 × 2기간 × 4구간 = 32행이어야 해요: %d", len(rows))
+	}
+}
+
+func TestComputeHasForecast(t *testing.T) {
+	cat, _ := catalog.Load()
+	snap := Compute(cat[:3], map[string][]Candle{cat[0].Symbol: series(100, calm(90), nil)}, nil, nil, nil, nil, time.Now())
+	for _, r := range snap.Symbols {
+		if len(r.Forecast.Items) != 3 || r.Forecast.Note == "" {
+			t.Errorf("%s 예보 %+v", r.Symbol, r.Forecast)
+		}
+	}
+	for _, m := range snap.Markets {
+		if len(m.Forecast.Items) != 3 {
+			t.Errorf("%s 시장 예보 %+v", m.Market, m.Forecast)
+		}
+	}
+}
+
+func TestRedDropRiskIsAtLeastRain(t *testing.T) {
+	if w := WeatherOf(Scores{DropRisk: 70, FearGreed: 50}, 0); w.Code != "rain" {
+		t.Errorf("하락 위험 70인데 %s", w.Code)
+	}
+	if w := WeatherOf(Scores{DropRisk: 85, FearGreed: 50}, 0); w.Code != "storm" {
+		t.Errorf("하락 위험 85인데 %s", w.Code)
 	}
 }

@@ -10,12 +10,13 @@
 - [x] 3단계 분석 엔진 — `analyzer/` 무료 룰 엔진(기본) + Claude 하이브리드 스위치(ANALYZER_MODE, 기본 꺼짐)
 - [x] 4단계 지표 엔진 — `risk/` 지표 5종(하락 위험·공포탐욕 지수·변동성·뉴스 관심도·과매수 위험) + 시장(매크로 리스크·김치 프리미엄) + 종합 날씨, 무료 시세, `-backtest`
 - [x] 5단계 Next.js 서비스 — `site/` 홈·종목 상세·관심종목, Vercel `stock-weather` 프로젝트(rootDirectory `site`, 무료) → https://stock-weather-ten.vercel.app, 텔레그램 알림(기본 꺼짐)
+- [x] 5.5 시계열 예보 — 이벤트별 영향 기간(short 12h·medium 3d·long 14d), 오늘·이번 주·이번 달 날씨, `risk -calibrate`로 "비슷한 날 과거 결과" 통계(주 1회)
 - [ ] 6단계 운영 — 비용·캐싱·저작권·투자권유 아님 고지
 
 ## 인프라
 - Supabase 프로젝트 `couple-workout` (ref `yjsqlpovzfiokqzetoqz`)의 **`public` 스키마**를 사용.
   같은 프로젝트의 `workout` 스키마와 `public.workout_*` 함수는 다른 앱(corou) 것이니 건드리지 말 것.
-- 테이블: `news`, `collector_runs`, `symbols`, `news_analysis`, `news_links`, `price_daily`, `market_quotes`, `symbol_indicators`, `market_indicators`, `indicator_history`
+- 테이블: `news`, `collector_runs`, `symbols`, `news_analysis`, `news_links`, `price_daily`, `market_quotes`, `symbol_indicators`, `market_indicators`, `indicator_history`, `risk_calibration`
 - 뷰: `news_clusters`, `symbol_news`, `symbol_board` / 함수: `risk_news_features`, `risk_macro_features`
 - 종목 목록은 `internal/catalog/symbols.json` 한 곳에서 관리
 - 수집 주기: `.github/workflows/collect.yml` (10분), Secrets 필요
@@ -31,5 +32,6 @@
 - Go 코드는 외부 패키지 없이 유지. `go vet ./... && go test ./...` 통과 필수.
 - 비용 원칙: 지금은 무료로 운영. 유료 API는 반드시 환경변수로만 켜지고, 키가 없으면 무료 경로로 동작해야 함.
 - 지표는 참고용 신호이며 매수·매도 권유 문구를 쓰지 않음.
+- 확률은 과거 실제 기록(표본 수와 함께, 30일 미만이면 비표시)으로만 말하고 "~할 것이다" 식 예언은 쓰지 않음.
 - 뉴스 본문은 저장하지 않음 (제목·300자 요약·원문 링크만).
 - 코드 주석과 사용자 대상 문구는 한국어, 친절한 존댓말 톤.
