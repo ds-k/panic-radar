@@ -151,6 +151,28 @@ type historyRow struct {
 	Kimchi  *float64 `json:"kimchi"`
 }
 
+// MarketWeather: 직전에 저장된 시장별 날씨 코드 (알림 비교용)
+func (s *Store) MarketWeather(ctx context.Context) (map[string]string, error) {
+	b, err := s.c.Do(ctx, http.MethodGet, "/market_indicators?select=market,weather", nil, "")
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		Market  string  `json:"market"`
+		Weather Weather `json:"weather"`
+	}
+	if err := json.Unmarshal(b, &rows); err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, r := range rows {
+		if r.Weather.Code != "" {
+			out[r.Market] = r.Weather.Code
+		}
+	}
+	return out, nil
+}
+
 func (s *Store) Save(ctx context.Context, snap Snapshot) error {
 	if _, err := s.c.Do(ctx, http.MethodPost, "/symbol_indicators?on_conflict=symbol", snap.Symbols,
 		"resolution=merge-duplicates,return=minimal"); err != nil {

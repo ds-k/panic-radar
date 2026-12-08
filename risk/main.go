@@ -120,8 +120,24 @@ func runOnce(ctx context.Context, st *Store, cat []catalog.Symbol, refresh time.
 		return fmt.Errorf("지표 읽기: %w", err)
 	}
 	snap := Compute(cat, candles, nf, mf, quotes, time.Now().UTC())
+	notifier := NewNotifierFromEnv() // 텔레그램 키가 없으면 nil → 알림 꺼짐
+	var prev map[string]string
+	if notifier != nil {
+		if prev, err = st.MarketWeather(ctx); err != nil {
+			log.Printf("이전 날씨 읽기 실패(알림 건너뜀): %v", err)
+		}
+	}
 	if err := st.Save(ctx, snap); err != nil {
 		return fmt.Errorf("결과 저장: %w", err)
+	}
+	if notifier != nil && prev != nil {
+		for _, msg := range WeatherAlerts(prev, snap.Markets, os.Getenv("SITE_URL")) {
+			if err := notifier.Send(ctx, msg); err != nil {
+				log.Printf("알림 실패: %v", err)
+			} else {
+				log.Printf("알림 보냄: %s", strings.SplitN(msg, "\n", 2)[0])
+			}
+		}
 	}
 	for _, m := range snap.Markets {
 		log.Printf("[%s] %s %s · 하락위험 %d · 공포탐욕 %d · 변동성 %d · 관심도 %d · 과매수 %d · 매크로 %d",

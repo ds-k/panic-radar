@@ -9,7 +9,7 @@
 - [x] 2단계 뉴스 수집기 — `collector/` (Go, 표준 라이브러리만), 스키마 `supabase/migrations/`
 - [x] 3단계 분석 엔진 — `analyzer/` 무료 룰 엔진(기본) + Claude 하이브리드 스위치(ANALYZER_MODE, 기본 꺼짐)
 - [x] 4단계 지표 엔진 — `risk/` 지표 5종(하락 위험·공포탐욕 지수·변동성·뉴스 관심도·과매수 위험) + 시장(매크로 리스크·김치 프리미엄) + 종합 날씨, 무료 시세, `-backtest`
-- [ ] 5단계 Next.js 서비스 — 대시보드·관심종목·알림, Vercel 배포
+- [x] 5단계 Next.js 서비스 — `site/` 홈·종목 상세·관심종목, Vercel `stock-weather` 프로젝트(rootDirectory `site`, 무료) → https://stock-weather-ten.vercel.app, 텔레그램 알림(기본 꺼짐)
 - [ ] 6단계 운영 — 비용·캐싱·저작권·투자권유 아님 고지
 
 ## 인프라
@@ -19,6 +19,8 @@
 - 뷰: `news_clusters`, `symbol_news`, `symbol_board` / 함수: `risk_news_features`, `risk_macro_features`
 - 종목 목록은 `internal/catalog/symbols.json` 한 곳에서 관리
 - 수집 주기: `.github/workflows/collect.yml` (10분), Secrets 필요
+- 웹은 Supabase 공개 키(sb_publishable_)로 읽기 전용 조회. 비밀 키는 절대 site/에 넣지 않음
+- 요금: Supabase Free, Vercel Hobby. 유료 플랜·유료 기능을 켜기 전엔 반드시 사용자에게 먼저 물어볼 것
 
 ## 이름 규칙
 - 날씨는 맨 위 종합 한 줄(맑음·구름 조금·흐림·비·폭풍·폭염)에만 쓰고, 지표 이름은 은유 없이 증시 용어로.

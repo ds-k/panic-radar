@@ -54,6 +54,11 @@ jobs:
           ANALYZER_MODE: ${{ vars.ANALYZER_MODE }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
-      - name: risk (신호등 지표, 무료 시세)
+      - name: risk (지표 + 증시 날씨, 무료 시세)
         if: ${{ !cancelled() && steps.check.outputs.ok == 'true' }}
         run: go run ./risk -once
+        env:
+          # 텔레그램 날씨 알림 (넣지 않으면 꺼져 있어요)
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SITE_URL: https://stock-weather-ten.vercel.app

@@ -10,7 +10,8 @@
 web/prototype.html                   1단계: 토스증권 스타일 화면 프로토타입
 collector/                           2단계: Go 뉴스 수집기 (외부 패키지 0개)
 analyzer/                            3단계: 뉴스 분석기 (무료 룰 엔진 + 유료 AI 스위치)
-risk/                                4단계: 지표 엔진 (지표 5종 + 증시 날씨, 무료 시세)
+risk/                                4단계: 지표 엔진 (지표 5종 + 증시 날씨, 무료 시세) + 텔레그램 알림
+site/                                5단계: Next.js 웹 서비스 → https://stock-weather-ten.vercel.app
 internal/catalog/                    종목 목록 (분석기·위험도 엔진 공용)
 internal/supa/                       Supabase REST 클라이언트
 supabase/migrations/                 DB 스키마
@@ -111,6 +112,28 @@ go run ./risk -backtest   # 최근 2년 시세로 하락 위험 점수 검증
 결과는 `symbol_indicators`·`market_indicators`(현재), `indicator_history`(1시간 단위 추이)에 쌓이고, 화면은 `symbol_board` 뷰로 읽으면 돼요.
 
 > 투자 판단을 돕는 참고 지표이며, 매수·매도 권유가 아니에요.
+
+## 웹 서비스 (5단계) 🌐
+
+**https://stock-weather-ten.vercel.app** · Vercel 무료(Hobby) 플랜, `main`에 푸시하면 자동 배포돼요.
+
+```bash
+cd site && npm install && npm run dev   # http://localhost:3000
+```
+
+| 화면 | 내용 |
+|---|---|
+| `/` 오늘 | 오늘의 증시 날씨, 시장별 날씨(+김치 프리미엄), 시장 지표 탭, 하락 위험 높은 종목, 영향 큰 뉴스 |
+| `/s/[종목코드]` | 종목 날씨·지표 5개·이유, 7일 하락 위험 추이, 뉴스 → 종목 연결 경로 |
+| `/watchlist` | 관심종목 (로그인 없이 이 브라우저에만 저장) |
+
+- 데이터는 Supabase 공개(publishable) 키로 **읽기만** 해요. 쓰기는 RLS로 막혀 있어요.
+- 페이지는 5분마다 새로 만들어져요. DB가 비어 있으면 "예시 데이터" 표시와 함께 샘플을 보여줘요.
+- 의존성은 `next`, `react` 뿐이에요.
+
+### 텔레그램 알림 (무료, 선택)
+
+시장 날씨가 비·폭풍·폭염으로 **나빠질 때만** 한 번 알려줘요. 저장소 Secrets에 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`를 넣으면 켜져요.
 
 ## 참고
 

@@ -1,7 +1,11 @@
 package main
 
 import (
+	"context"
 	"math"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -239,5 +243,45 @@ func TestCrashWithoutNewsIsRed(t *testing.T) {
 	s := ComputeSymbol(NewsFeat{}, Features(series(100, rets, map[int]float64{84: 8000})))
 	if Lights(s)["drop_risk"].Color != "red" {
 		t.Errorf("뉴스 없는 -31%% 폭락인데 %d", s.DropRisk)
+	}
+}
+
+func TestWeatherAlerts(t *testing.T) {
+	row := func(mk, code string) MarketRow {
+		return MarketRow{Market: mk, Weather: Weather{Code: code, Label: code, Emoji: "x", Summary: "s"}}
+	}
+	prev := map[string]string{"ALL": "cloudy", "KR": "storm", "US": "rain", "CRYPTO": "sunny"}
+	cur := []MarketRow{row("ALL", "rain"), row("KR", "rain"), row("US", "rain"), row("CRYPTO", "heatwave")}
+	got := WeatherAlerts(prev, cur, "https://x.app")
+	if len(got) != 2 || !strings.Contains(got[0], "전체 시장") || !strings.Contains(got[1], "코인") {
+		t.Fatalf("나빠진 시장(전체 흐림→비, 코인 맑음→폭염)만 알려야 해요: %q", got)
+	}
+	if !strings.Contains(got[0], "투자 권유가 아니에요") || !strings.Contains(got[0], "https://x.app") {
+		t.Errorf("고지·링크 누락: %q", got[0])
+	}
+	if len(WeatherAlerts(map[string]string{}, cur, "")) != 0 {
+		t.Error("이전 기록이 없으면(첫 실행) 알리지 않아요")
+	}
+}
+
+func TestNotifier(t *testing.T) {
+	var gotText string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		gotText = r.Form.Get("text")
+		if r.URL.Path != "/botTOKEN/sendMessage" || r.Form.Get("chat_id") != "42" {
+			w.Write([]byte(`{"ok":false,"description":"bad"}`))
+			return
+		}
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	n := &Notifier{Token: "TOKEN", ChatID: "42", BaseURL: srv.URL, c: srv.Client()}
+	if err := n.Send(context.Background(), "안녕하세요"); err != nil || gotText != "안녕하세요" {
+		t.Fatalf("%v %q", err, gotText)
+	}
+	t.Setenv("TELEGRAM_BOT_TOKEN", "")
+	if NewNotifierFromEnv() != nil {
+		t.Error("키가 없으면 알림이 꺼져 있어야 해요")
 	}
 }
