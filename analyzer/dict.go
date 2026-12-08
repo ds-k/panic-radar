@@ -5,8 +5,8 @@ import (
 
 	"encoding/json"
 	"fmt"
-	"panicradar/internal/catalog"
 	"regexp"
+	"stockweather/internal/catalog"
 	"strings"
 	"unicode"
 )

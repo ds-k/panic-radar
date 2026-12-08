@@ -122,11 +122,11 @@ type NewsFeat struct {
 // ───────── 신호등 지표 ─────────
 
 type Scores struct {
-	Panic      int `json:"panic"`      // 패닉셀 위험
+	DropRisk   int `json:"drop_risk"`  // 하락 위험
 	FearGreed  int `json:"fear_greed"` // 0 극도의 공포 ~ 100 극도의 탐욕
 	Volatility int `json:"volatility"` // 변동성 경보
-	Buzz       int `json:"buzz"`       // 뉴스 과열(관심 폭증)
-	FOMO       int `json:"fomo"`       // 과열·추격매수 위험
+	Attention  int `json:"attention"`  // 뉴스 관심도
+	Overbought int `json:"overbought"` // 과매수 위험
 }
 
 func c01(x float64) float64 { return math.Max(0, math.Min(1, x)) }
@@ -139,8 +139,8 @@ func sat(x, k float64) float64 {
 }                       // 포화 곡선: 0→0, 커질수록 1에 가까워짐
 func pct(x float64) int { return int(math.Round(100 * c01(x))) }
 
-// PricePanic: 시세만으로 본 패닉 정도 (0~1). 백테스트도 이 함수를 써요
-func PricePanic(p PriceFeat) float64 {
+// PriceDropRisk: 시세만으로 본 하락 위험 (0~1). 백테스트도 이 함수를 써요
+func PriceDropRisk(p PriceFeat) float64 {
 	if !p.OK {
 		return 0
 	}
@@ -159,11 +159,13 @@ func ComputeSymbol(n NewsFeat, p PriceFeat) Scores {
 	var s Scores
 	news := sat(n.Neg, 60) // 영향도 60짜리 악재 1건(가중치1) ≈ 0.63
 
-	// 1) 패닉셀 위험: 악재 뉴스 압력 + 투매 흔적
+	// 1) 하락 위험: 악재 뉴스 압력 + 투매 흔적
 	if p.OK {
-		s.Panic = pct(0.55*news + 0.45*PricePanic(p))
+		price := PriceDropRisk(p)
+		// 둘이 겹치면 가장 높고, 한쪽만 강해도(뉴스 없는 폭락, 시세 반영 전 악재) 빨간불까지 켜져요
+		s.DropRisk = pct(math.Max(0.55*news+0.45*price, 0.85*math.Max(price, news)))
 	} else {
-		s.Panic = pct(news)
+		s.DropRisk = pct(news)
 	}
 
 	// 2) 공포·탐욕: 쓸 수 있는 요소의 평균
@@ -196,26 +198,26 @@ func ComputeSymbol(n NewsFeat, p PriceFeat) Scores {
 		s.Volatility = pct(math.Max(v1, v2))
 	}
 
-	// 4) 뉴스 과열: 평소 대비 기사(사건) 수 + 한 사건에 몰린 보도량
+	// 4) 뉴스 관심도: 평소 대비 기사(사건) 수 + 한 사건에 몰린 보도량
 	if n.NRecent > 0 {
 		avg := math.Max(1, float64(n.NWeek-n.NRecent)/6)
 		b := sat(float64(n.NRecent)/avg-1, 2.5) + math.Min(0.25, float64(n.MaxCoverage-1)*0.05)
 		if n.NRecent < 3 {
-			b = math.Min(b, 0.3) // 기사 한두 건으로 과열이라 하지 않아요
+			b = math.Min(b, 0.3) // 기사 한두 건으로 관심 급증이라 하지 않아요
 		}
-		s.Buzz = pct(b)
+		s.Attention = pct(b)
 	}
 
-	// 5) 추격매수 위험: 과매수 + 단기 급등 + 호재 쏠림 + 매수 거래량
+	// 5) 과매수 위험: 과매수 + 단기 급등 + 호재 쏠림 + 매수 거래량
 	posNews := sat(n.Pos, 80)
 	if p.OK {
 		buyVolume := 0.0
 		if p.Ret1d > 0 {
 			buyVolume = c01((p.VolumeRatio - 1) / 3)
 		}
-		s.FOMO = pct(0.35*c01((p.RSI-60)/25) + 0.3*c01(p.Ret5d/0.2) + 0.2*posNews + 0.15*buyVolume)
+		s.Overbought = pct(0.35*c01((p.RSI-60)/25) + 0.3*c01(p.Ret5d/0.2) + 0.2*posNews + 0.15*buyVolume)
 	} else {
-		s.FOMO = pct(0.4 * posNews)
+		s.Overbought = pct(0.4 * posNews)
 	}
 	return s
 }
@@ -249,7 +251,7 @@ func Reasons(n NewsFeat, p PriceFeat, s Scores) []string {
 			r = append(r, fmt.Sprintf("RSI %.0f로 과매도 구간이에요", p.RSI))
 		}
 	}
-	if s.Buzz >= 60 {
+	if s.Attention >= 60 {
 		r = append(r, "평소보다 관련 기사가 확 늘었어요")
 	}
 	if len(r) == 0 {
@@ -277,10 +279,10 @@ func level3(v, y, rd int, g, ym, rm string) Light {
 
 func Lights(s Scores) map[string]Light {
 	m := map[string]Light{
-		"panic":      level3(s.Panic, 40, 65, "안정", "주의", "위험"),
-		"volatility": level3(s.Volatility, 40, 70, "잔잔", "출렁임", "급변"),
-		"buzz":       level3(s.Buzz, 40, 70, "평소", "관심 증가", "과열"),
-		"fomo":       level3(s.FOMO, 40, 65, "낮음", "주의", "추격 위험"),
+		"drop_risk":  level3(s.DropRisk, 40, 65, "안정", "주의", "위험"),
+		"volatility": level3(s.Volatility, 40, 70, "낮음", "확대", "급등"),
+		"attention":  level3(s.Attention, 40, 70, "평소", "증가", "급증"),
+		"overbought": level3(s.Overbought, 40, 65, "낮음", "주의", "과매수"),
 	}
 	fg := s.FearGreed
 	switch {
@@ -298,7 +300,7 @@ func Lights(s Scores) map[string]Light {
 	return m
 }
 
-func MacroLight(v int) Light { return level3(v, 40, 65, "평온", "경계", "위험") }
+func MacroLight(v int) Light { return level3(v, 40, 65, "낮음", "주의", "높음") }
 
 // KimchiLight: 김치 프리미엄(%) — 높으면 국내 과열, 마이너스(역프)면 국내 공포
 func KimchiLight(p float64) Light {
@@ -359,17 +361,17 @@ func ComputeMarket(in MarketInput) Scores {
 		}
 		return 0.5*m + 0.5*mean(pick(in.Proxies, f))
 	}
-	pn := blend(func(s Scores) int { return s.Panic })
+	pn := blend(func(s Scores) int { return s.DropRisk })
 	return Scores{
-		Panic:      int(math.Round(0.75*pn + 0.25*float64(in.Macro))),
+		DropRisk:   int(math.Round(0.75*pn + 0.25*float64(in.Macro))),
 		FearGreed:  int(math.Round(blend(func(s Scores) int { return s.FearGreed }))),
 		Volatility: int(math.Round(blend(func(s Scores) int { return s.Volatility }))),
-		Buzz:       int(math.Round(topMean(pick(in.Members, func(s Scores) int { return s.Buzz }), 5))),
-		FOMO:       int(math.Round(topMean(pick(in.Members, func(s Scores) int { return s.FOMO }), 5))),
+		Attention:  int(math.Round(topMean(pick(in.Members, func(s Scores) int { return s.Attention }), 5))),
+		Overbought: int(math.Round(topMean(pick(in.Members, func(s Scores) int { return s.Overbought }), 5))),
 	}
 }
 
-// MacroScore: 거시 악재 뉴스 압력 + (미국·전체 시장은) VIX
+// MacroScore: 매크로(금리·전쟁·환율 등) 악재 뉴스 압력 + (미국·전체 시장은) VIX
 func MacroScore(pressure, vix float64, useVIX bool) int {
 	news := sat(pressure, 150)
 	if useVIX && vix > 0 {

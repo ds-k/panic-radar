@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"panicradar/internal/supa"
+	"stockweather/internal/supa"
 )
 
 type Store struct{ c *supa.Client }
@@ -146,8 +146,9 @@ type historyRow struct {
 	Key    string    `json:"key"`
 	Bucket time.Time `json:"bucket"` // 1시간 단위
 	Scores
-	Macro  *int     `json:"macro"`
-	Kimchi *float64 `json:"kimchi"`
+	Weather string   `json:"weather"` // 날씨 코드
+	Macro   *int     `json:"macro"`
+	Kimchi  *float64 `json:"kimchi"`
 }
 
 func (s *Store) Save(ctx context.Context, snap Snapshot) error {
@@ -162,11 +163,11 @@ func (s *Store) Save(ctx context.Context, snap Snapshot) error {
 	bucket := time.Now().UTC().Truncate(time.Hour)
 	var hist []historyRow
 	for _, r := range snap.Symbols {
-		hist = append(hist, historyRow{Scope: "symbol", Key: r.Symbol, Bucket: bucket, Scores: r.Scores})
+		hist = append(hist, historyRow{Scope: "symbol", Key: r.Symbol, Bucket: bucket, Scores: r.Scores, Weather: r.Weather.Code})
 	}
 	for _, r := range snap.Markets {
 		m := r.Macro
-		hist = append(hist, historyRow{Scope: "market", Key: r.Market, Bucket: bucket, Scores: r.Scores, Macro: &m, Kimchi: r.Kimchi})
+		hist = append(hist, historyRow{Scope: "market", Key: r.Market, Bucket: bucket, Scores: r.Scores, Weather: r.Weather.Code, Macro: &m, Kimchi: r.Kimchi})
 	}
 	_, err := s.c.Do(ctx, http.MethodPost, "/indicator_history?on_conflict=scope,key,bucket", hist,
 		"resolution=merge-duplicates,return=minimal")

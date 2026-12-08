@@ -1,6 +1,6 @@
 package main
 
-// 백테스트: "시세 기반 패닉 점수가 높았던 날, 실제로 그 뒤 5일간 더 빠졌나?"
+// 백테스트: "시세 기반 하락 위험 점수가 높았던 날, 실제로 그 뒤 5일간 더 빠졌나?"
 // 뉴스 점수는 뉴스가 쌓이면(수 주 뒤) 같은 방식으로 검증할 수 있어요.
 
 import (
@@ -9,7 +9,7 @@ import (
 	"log"
 	"math"
 
-	"panicradar/internal/catalog"
+	"stockweather/internal/catalog"
 )
 
 type Bucket struct {
@@ -39,7 +39,7 @@ func EvalBacktest(series map[string][]Candle) []Bucket {
 	}
 	for _, cs := range series {
 		for t := 61; t+5 < len(cs); t++ {
-			score := 100 * PricePanic(Features(cs[max(0, t-80):t+1]))
+			score := 100 * PriceDropRisk(Features(cs[max(0, t-80):t+1]))
 			base := cs[t].Close
 			fwd := cs[t+5].Close/base - 1
 			worst := 0.0
@@ -77,7 +77,7 @@ func runBacktest(ctx context.Context, cat []catalog.Symbol) {
 		}
 		series[s.Symbol] = cs
 	}
-	fmt.Printf("종목 %d개, 최근 2년 시세 기반 패닉 점수 검증\n", len(series))
+	fmt.Printf("종목 %d개, 최근 2년 시세 기반 하락 위험 점수 검증\n", len(series))
 	for _, b := range EvalBacktest(series) {
 		fmt.Println(b)
 	}

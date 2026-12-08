@@ -1,4 +1,4 @@
-// 패닉레이더 뉴스 수집기
+// 증시날씨 뉴스 수집기
 //
 //	go run ./collector -dry          # DB 없이 결과만 출력
 //	go run ./collector -once         # 한 번 수집 후 종료 (cron/GitHub Actions)

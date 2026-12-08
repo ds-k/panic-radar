@@ -49,7 +49,7 @@ type RunStats struct {
 
 var httpClient = &http.Client{Timeout: 20 * time.Second}
 
-const userAgent = "PanicRadarBot/0.1 (news risk research)"
+const userAgent = "StockWeatherBot/0.1 (news risk research)"
 
 func buildFetchers(cfg Config) []Fetcher {
 	var fs []Fetcher

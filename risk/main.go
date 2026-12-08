@@ -1,8 +1,8 @@
-// 패닉레이더 4단계: 위험도 엔진 (신호등 지표)
+// 증시날씨 4단계: 위험도 엔진 (신호등 지표)
 //
 //	go run ./risk -dry           # DB 없이 실시간 시세만으로 신호등 출력
 //	go run ./risk -once          # 시세 갱신 + 뉴스 점수 합쳐서 DB 저장
-//	go run ./risk -backtest      # 과거 2년 시세로 패닉 점수가 맞았는지 확인
+//	go run ./risk -backtest      # 과거 2년 시세로 하락 위험 점수가 맞았는지 확인
 //
 // 시세는 모두 무료 소스(Yahoo·Upbit·Coinbase)라 비용 0원이에요.
 package main
@@ -20,8 +20,8 @@ import (
 	"syscall"
 	"time"
 
-	"panicradar/internal/catalog"
-	"panicradar/internal/supa"
+	"stockweather/internal/catalog"
+	"stockweather/internal/supa"
 )
 
 func main() {
@@ -29,7 +29,7 @@ func main() {
 	once := flag.Bool("once", false, "한 번 계산하고 종료")
 	every := flag.Duration("every", 10*time.Minute, "반복 주기")
 	refresh := flag.Duration("price-refresh", 30*time.Minute, "시세를 다시 받는 최소 간격 (무료 API 배려)")
-	backtestFlag := flag.Bool("backtest", false, "과거 시세로 패닉 점수 검증")
+	backtestFlag := flag.Bool("backtest", false, "과거 시세로 하락 위험 점수 검증")
 	flag.Parse()
 	loadDotEnv(".env")
 
@@ -113,7 +113,7 @@ func runOnce(ctx context.Context, st *Store, cat []catalog.Symbol, refresh time.
 	}
 	mf, err := st.MacroFeatures(ctx)
 	if err != nil {
-		return fmt.Errorf("거시 특징: %w", err)
+		return fmt.Errorf("매크로 특징: %w", err)
 	}
 	quotes, err := st.LoadQuotes(ctx)
 	if err != nil {
@@ -124,8 +124,8 @@ func runOnce(ctx context.Context, st *Store, cat []catalog.Symbol, refresh time.
 		return fmt.Errorf("결과 저장: %w", err)
 	}
 	for _, m := range snap.Markets {
-		log.Printf("[%s] 패닉 %d · 공포탐욕 %d · 변동성 %d · 뉴스과열 %d · 추격위험 %d · 거시 %d",
-			m.Market, m.Panic, m.FearGreed, m.Volatility, m.Buzz, m.FOMO, m.Macro)
+		log.Printf("[%s] %s %s · 하락위험 %d · 공포탐욕 %d · 변동성 %d · 관심도 %d · 과매수 %d · 매크로 %d",
+			m.Market, m.Weather.Emoji, m.Weather.Label, m.DropRisk, m.FearGreed, m.Volatility, m.Attention, m.Overbought, m.Macro)
 	}
 	return nil
 }
@@ -188,12 +188,12 @@ func printSnapshot(cat []catalog.Symbol, snap Snapshot) {
 	for _, s := range cat {
 		name[s.Symbol] = s.Name
 	}
-	fmt.Println("시장      패닉   공포탐욕   변동성  뉴스과열  추격위험  거시")
+	fmt.Println("시장     날씨       하락위험 공포탐욕  변동성   관심도   과매수   매크로")
 	for _, m := range snap.Markets {
 		l := m.Levels
-		fmt.Printf("%-8s %s%3d  %s%3d    %s%3d   %s%3d    %s%3d    %s%3d", m.Market,
-			dot(l["panic"]), m.Panic, dot(l["fear_greed"]), m.FearGreed, dot(l["volatility"]), m.Volatility,
-			dot(l["buzz"]), m.Buzz, dot(l["fomo"]), m.FOMO, dot(l["macro"]), m.Macro)
+		fmt.Printf("%-8s %s %-6s %s%3d  %s%3d    %s%3d   %s%3d    %s%3d    %s%3d", m.Market, m.Weather.Emoji, m.Weather.Label,
+			dot(l["drop_risk"]), m.DropRisk, dot(l["fear_greed"]), m.FearGreed, dot(l["volatility"]), m.Volatility,
+			dot(l["attention"]), m.Attention, dot(l["overbought"]), m.Overbought, dot(l["macro"]), m.Macro)
 		if m.Kimchi != nil {
 			fmt.Printf("  김프 %s%.2f%%", dot(l["kimchi"]), *m.Kimchi)
 		}
@@ -202,9 +202,9 @@ func printSnapshot(cat []catalog.Symbol, snap Snapshot) {
 	fmt.Println()
 	for _, r := range snap.Symbols {
 		l := r.Levels
-		fmt.Printf("%-8s %-12s %s%3d  %s%3d  %s%3d  %s%3d  %s%3d  %s\n", r.Symbol, name[r.Symbol],
-			dot(l["panic"]), r.Panic, dot(l["fear_greed"]), r.FearGreed, dot(l["volatility"]), r.Volatility,
-			dot(l["buzz"]), r.Buzz, dot(l["fomo"]), r.FOMO, strings.Join(r.Details["reasons"].([]string), " · "))
+		fmt.Printf("%-8s %-12s %s %s%3d  %s%3d  %s%3d  %s%3d  %s%3d  %s\n", r.Symbol, name[r.Symbol], r.Weather.Emoji,
+			dot(l["drop_risk"]), r.DropRisk, dot(l["fear_greed"]), r.FearGreed, dot(l["volatility"]), r.Volatility,
+			dot(l["attention"]), r.Attention, dot(l["overbought"]), r.Overbought, strings.Join(r.Details["reasons"].([]string), " · "))
 	}
 }
 

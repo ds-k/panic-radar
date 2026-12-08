@@ -29,7 +29,7 @@ type Candle struct {
 
 var httpClient = &http.Client{Timeout: 20 * time.Second}
 
-const userAgent = "Mozilla/5.0 (compatible; PanicRadarBot/0.1)"
+const userAgent = "Mozilla/5.0 (compatible; StockWeatherBot/0.1)"
 
 func httpGet(ctx context.Context, rawURL string) ([]byte, error) {
 	var lastErr error

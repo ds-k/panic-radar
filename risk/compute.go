@@ -4,7 +4,7 @@ import (
 	"sort"
 	"time"
 
-	"panicradar/internal/catalog"
+	"stockweather/internal/catalog"
 )
 
 type MacroFeat struct {
@@ -16,6 +16,7 @@ type MacroFeat struct {
 type SymbolRow struct {
 	Symbol string `json:"symbol"`
 	Scores
+	Weather    Weather          `json:"weather"`
 	Levels     map[string]Light `json:"levels"`
 	Details    map[string]any   `json:"details"`
 	ComputedAt time.Time        `json:"computed_at"`
@@ -24,6 +25,7 @@ type SymbolRow struct {
 type MarketRow struct {
 	Market string `json:"market"` // ALL | KR | US | CRYPTO
 	Scores
+	Weather    Weather          `json:"weather"`
 	Macro      int              `json:"macro"`
 	Kimchi     *float64         `json:"kimchi"`
 	Levels     map[string]Light `json:"levels"`
@@ -58,12 +60,12 @@ func Compute(cat []catalog.Symbol, candles map[string][]Candle, nf map[string]Ne
 		sc := ComputeSymbol(n, p)
 		scores[s.Symbol] = sc
 		snap.Symbols = append(snap.Symbols, SymbolRow{
-			Symbol: s.Symbol, Scores: sc, Levels: Lights(sc), ComputedAt: now,
+			Symbol: s.Symbol, Scores: sc, Weather: WeatherOf(sc, 0), Levels: Lights(sc), ComputedAt: now,
 			Details: map[string]any{"price": p, "news": n, "reasons": Reasons(n, p, sc)},
 		})
 	}
 
-	// 거시 압력: 지역별 + 전체 합
+	// 매크로 압력: 지역별 + 전체 합
 	pressure := map[string]float64{}
 	events := map[string]map[string]bool{}
 	for _, m := range mf {
@@ -105,7 +107,7 @@ func Compute(cat []catalog.Symbol, candles map[string][]Candle, nf map[string]Ne
 		lv := Lights(sc)
 		lv["macro"] = MacroLight(in.Macro)
 
-		// 신호등별 빨간불 종목 수 + 패닉 상위 종목
+		// 신호등별 빨간불 종목 수 + 하락 위험 상위 종목
 		reds := map[string]int{}
 		for _, s := range members {
 			for k, l := range Lights(scores[s.Symbol]) {
@@ -115,7 +117,7 @@ func Compute(cat []catalog.Symbol, candles map[string][]Candle, nf map[string]Ne
 			}
 		}
 		sort.SliceStable(members, func(i, j int) bool {
-			return scores[members[i].Symbol].Panic > scores[members[j].Symbol].Panic
+			return scores[members[i].Symbol].DropRisk > scores[members[j].Symbol].DropRisk
 		})
 		var top []string
 		for i, s := range members {
@@ -129,12 +131,12 @@ func Compute(cat []catalog.Symbol, candles map[string][]Candle, nf map[string]Ne
 			evs = append(evs, e)
 		}
 		sort.Strings(evs)
-		details := map[string]any{"red_counts": reds, "top_panic": top, "macro_events": evs, "members": len(members)}
+		details := map[string]any{"red_counts": reds, "top_drop_risk": top, "macro_events": evs, "members": len(members)}
 		if mk == "US" || mk == "ALL" {
 			details["vix"] = vix
 		}
 
-		row := MarketRow{Market: mk, Scores: sc, Macro: in.Macro, Levels: lv, Details: details, ComputedAt: now}
+		row := MarketRow{Market: mk, Scores: sc, Weather: WeatherOf(sc, in.Macro), Macro: in.Macro, Levels: lv, Details: details, ComputedAt: now}
 		if mk == "CRYPTO" {
 			if cs := candles["BTC"]; len(cs) > 0 {
 				if k, ok := KimchiPremium(cs[len(cs)-1].Close, quotes["BTC_USD"], quotes["USDKRW"]); ok {

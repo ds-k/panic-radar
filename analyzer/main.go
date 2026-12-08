@@ -1,4 +1,4 @@
-// 패닉레이더 3단계: 뉴스 분석기
+// 증시날씨 3단계: 뉴스 분석기
 //
 //	go run ./analyzer -in news.jsonl   # DB 없이 파일로 분석 (수집기 -dry 출력 그대로)
 //	go run ./analyzer -once            # DB의 미분석 뉴스를 분석하고 종료
@@ -21,7 +21,7 @@ import (
 	"syscall"
 	"time"
 
-	"panicradar/internal/supa"
+	"stockweather/internal/supa"
 )
 
 func main() {

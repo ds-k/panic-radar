@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"panicradar/internal/catalog"
+	"stockweather/internal/catalog"
 )
 
 // series: 시작가에서 매일 r[i]만큼 움직이는 일봉 (거래량은 vol[i], 없으면 1000)
@@ -40,7 +40,7 @@ func calm(n int) []float64 {
 	return r
 }
 
-func TestCrashLightsUpPanic(t *testing.T) {
+func TestCrashLightsUpDropRisk(t *testing.T) {
 	rets := append(calm(80), -0.03, -0.04, -0.05, -0.06, -0.09)
 	n := len(rets)
 	cs := series(100, rets, map[int]float64{n - 1: 6000, n - 2: 4000})
@@ -50,23 +50,23 @@ func TestCrashLightsUpPanic(t *testing.T) {
 	}
 	s := ComputeSymbol(NewsFeat{Neg: 120, Pos: 0, Sentiment: -0.7, NRecent: 6, NWeek: 8, MaxCoverage: 5}, p)
 	l := Lights(s)
-	if l["panic"].Color != "red" || l["volatility"].Color != "red" {
+	if l["drop_risk"].Color != "red" || l["volatility"].Color != "red" {
 		t.Errorf("폭락인데 신호등이 %+v (%+v)", l, s)
 	}
-	if s.FearGreed >= 25 || s.FOMO > 10 {
+	if s.FearGreed >= 25 || s.Overbought > 10 {
 		t.Errorf("폭락은 공포 쪽이어야: %+v", s)
 	}
-	if s.Buzz < 50 {
-		t.Errorf("기사 폭증인데 과열 낮음: %d", s.Buzz)
+	if s.Attention < 50 {
+		t.Errorf("기사 폭증인데 과열 낮음: %d", s.Attention)
 	}
 }
 
-func TestRallyLightsUpFOMO(t *testing.T) {
+func TestRallyLightsUpOverbought(t *testing.T) {
 	rets := append(calm(80), 0.04, 0.05, 0.04, 0.06, 0.07)
 	n := len(rets)
 	cs := series(100, rets, map[int]float64{n - 1: 5000})
 	s := ComputeSymbol(NewsFeat{Pos: 150, Sentiment: 0.7, NRecent: 4, NWeek: 6}, Features(cs))
-	if Lights(s)["fomo"].Color != "red" || s.FearGreed < 75 || s.Panic > 20 {
+	if Lights(s)["overbought"].Color != "red" || s.FearGreed < 75 || s.DropRisk > 20 {
 		t.Errorf("급등인데 %+v", s)
 	}
 }
@@ -82,11 +82,11 @@ func TestCalmIsGreen(t *testing.T) {
 
 func TestNoPriceUsesNewsOnly(t *testing.T) {
 	s := ComputeSymbol(NewsFeat{Neg: 200, NRecent: 1, NWeek: 1, Sentiment: -0.8}, PriceFeat{})
-	if s.Panic < 90 || s.Volatility != 0 {
+	if s.DropRisk < 90 || s.Volatility != 0 {
 		t.Errorf("%+v", s)
 	}
-	if s.Buzz > 30 {
-		t.Errorf("기사 1건으로 과열 판정: %d", s.Buzz)
+	if s.Attention > 30 {
+		t.Errorf("기사 1건으로 과열 판정: %d", s.Attention)
 	}
 }
 
@@ -140,8 +140,8 @@ func TestComputeMarkets(t *testing.T) {
 	for _, r := range snap.Markets {
 		m[r.Market] = r
 	}
-	if m["KR"].Panic <= m["US"].Panic {
-		t.Errorf("국내 폭락인데 KR %d <= US %d", m["KR"].Panic, m["US"].Panic)
+	if m["KR"].DropRisk <= m["US"].DropRisk {
+		t.Errorf("국내 폭락인데 KR %d <= US %d", m["KR"].DropRisk, m["US"].DropRisk)
 	}
 	if m["KR"].Macro < 80 || m["US"].Macro > 20 {
 		t.Errorf("거시: KR %d US %d", m["KR"].Macro, m["US"].Macro)
@@ -149,7 +149,7 @@ func TestComputeMarkets(t *testing.T) {
 	if m["CRYPTO"].Kimchi == nil || math.Abs(*m["CRYPTO"].Kimchi-2) > 0.01 {
 		t.Errorf("김프 %v", m["CRYPTO"].Kimchi)
 	}
-	top := m["KR"].Details["top_panic"].([]string)
+	top := m["KR"].Details["top_drop_risk"].([]string)
 	if top[0] != "000660" {
 		t.Errorf("패닉 1위가 하이닉스가 아님: %v", top)
 	}
@@ -206,5 +206,38 @@ func TestQuoteSources(t *testing.T) {
 				t.Errorf("%s → %s:%s, want %s", s.Symbol, src, id, w)
 			}
 		}
+	}
+}
+
+func TestWeather(t *testing.T) {
+	cases := []struct {
+		s     Scores
+		macro int
+		want  string
+	}{
+		{Scores{DropRisk: 90, FearGreed: 10, Volatility: 85}, 70, "storm"},
+		{Scores{DropRisk: 65, FearGreed: 35, Volatility: 55}, 50, "rain"},
+		{Scores{DropRisk: 45, FearGreed: 45, Volatility: 40}, 40, "cloudy"},
+		{Scores{DropRisk: 10, FearGreed: 85, Volatility: 20, Overbought: 80}, 10, "heatwave"},
+		{Scores{DropRisk: 5, FearGreed: 55, Volatility: 10}, 5, "sunny"},
+	}
+	for _, c := range cases {
+		if w := WeatherOf(c.s, c.macro); w.Code != c.want {
+			t.Errorf("%+v → %s(%d), want %s", c.s, w.Code, w.Risk, c.want)
+		}
+	}
+	if got := WeatherOf(Scores{DropRisk: 80, FearGreed: 50}, 0).Summary; got != "하락 위험이 매우 높아요" {
+		t.Errorf("요약 %q", got)
+	}
+	if got := WeatherOf(Scores{Attention: 60, FearGreed: 50}, 0).Summary; got != "뉴스 관심도가 높아요" {
+		t.Errorf("조사 %q", got)
+	}
+}
+
+func TestCrashWithoutNewsIsRed(t *testing.T) {
+	rets := append(calm(80), -0.05, -0.06, -0.08, -0.07, -0.1)
+	s := ComputeSymbol(NewsFeat{}, Features(series(100, rets, map[int]float64{84: 8000})))
+	if Lights(s)["drop_risk"].Color != "red" {
+		t.Errorf("뉴스 없는 -31%% 폭락인데 %d", s.DropRisk)
 	}
 }

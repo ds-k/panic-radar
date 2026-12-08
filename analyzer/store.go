@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"panicradar/internal/supa"
+	"stockweather/internal/supa"
 )
 
 type Store struct{ c *supa.Client }
