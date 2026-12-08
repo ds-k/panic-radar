@@ -213,3 +213,30 @@ func TestHalfLifeByEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestDARTFilings(t *testing.T) {
+	cases := []struct {
+		title, event string
+		positive     bool
+	}{
+		{"[공시] SK하이닉스 유상증자결정", "dilution", false},
+		{"[공시] 에코프로 전환사채권발행결정", "dilution", false},
+		{"[공시] 삼성전자 자기주식취득결정", "buyback", true},
+		{"[공시] 한미반도체 단일판매ㆍ공급계약체결", "contract_win", true},
+		{"[공시] 알테오젠 무상증자결정", "bonus_issue", true},
+		{"[공시] 셀트리온 조회공시요구(현저한시세변동)", "price_inquiry", false},
+	}
+	for _, c := range cases {
+		r := one(t, News{ID: 1, Region: "국내", Source: "DART 전자공시", Title: c.title})
+		if !hasEvent(r, c.event) || (r.Sentiment > 0) != c.positive {
+			t.Errorf("%q → %v (감성 %.2f)", c.title, r.Events, r.Sentiment)
+		}
+		if hasEvent(r, "bonus_issue") && hasEvent(r, "dilution") {
+			t.Errorf("무상증자를 유상증자로 착각: %q", c.title)
+		}
+	}
+	r := one(t, News{ID: 2, Region: "국내", Source: "DART 전자공시", Title: "[공시] SK하이닉스 유상증자결정", Tickers: []string{"000660"}})
+	if l := link(r, "000660"); l == nil || l.Hop != 1 || l.Direction != -1 || r.Impact < 55 {
+		t.Errorf("하이닉스 직접 악재 연결: %+v impact=%d", l, r.Impact)
+	}
+}

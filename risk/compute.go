@@ -132,7 +132,8 @@ func Compute(cat []catalog.Symbol, candles map[string][]Candle, nf map[string]Ne
 					in.Proxies = append(in.Proxies, sc)
 				}
 			}
-			in.Macro = MacroScore(pressure[h.key][mk], vix, mk == "US" || mk == "ALL")
+			stress, hasStress := Stress(quotes, mk)
+			in.Macro = MacroScoreWith(pressure[h.key][mk], vix, mk == "US" || mk == "ALL", stress, hasStress)
 			perH[h.key] = ComputeMarket(in)
 			macroH[h.key] = in.Macro
 		}
@@ -168,6 +169,9 @@ func Compute(cat []catalog.Symbol, candles map[string][]Candle, nf map[string]Ne
 		details := map[string]any{"red_counts": reds, "top_drop_risk": top, "macro_events": evs, "members": len(members)}
 		if mk == "US" || mk == "ALL" {
 			details["vix"] = vix
+		}
+		if md := macroData(quotes, mk); len(md) > 0 {
+			details["macro_data"] = md
 		}
 		// 시장 통계는 대표 지수(코스피·S&P500·나스닥·BTC)의 시세 점수 평균으로
 		var sum float64

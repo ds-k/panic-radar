@@ -398,3 +398,75 @@ func TestRedDropRiskIsAtLeastRain(t *testing.T) {
 		t.Errorf("하락 위험 85인데 %s", w.Code)
 	}
 }
+
+func TestParseDataGoKR(t *testing.T) {
+	stock := `{"response":{"header":{"resultCode":"00","resultMsg":"NORMAL SERVICE."},"body":{"numOfRows":3,"items":{"item":[
+	 {"basDt":"20261204","srtnCd":"005930","itmsNm":"삼성전자","clpr":"58900","mkp":"59500","hipr":"59800","lopr":"58700","trqu":"12345678"},
+	 {"basDt":"20261203","srtnCd":"005930","itmsNm":"삼성전자","clpr":"59400","mkp":"59000","hipr":"59600","lopr":"58800","trqu":"9000000"},
+	 {"basDt":"20261204","srtnCd":"0059300","itmsNm":"다른 종목","clpr":"1","mkp":"1","hipr":"1","lopr":"1","trqu":"1"}]}}}}`
+	cs, err := parseDataGoKR([]byte(stock), func(it map[string]string) bool { return it["srtnCd"] == "005930" })
+	if err != nil || len(cs) != 2 || cs[0].Date != "2026-12-03" || cs[1].Close != 58900 || cs[1].Volume != 12345678 {
+		t.Fatalf("%+v %v", cs, err)
+	}
+	one := `{"response":{"header":{"resultCode":"00"},"body":{"items":{"item":{"basDt":"20261204","idxNm":"코스피","clpr":"2,480.12","mkp":"2470","hipr":"2490","lopr":"2460","trqu":"400000000"}}}}}`
+	cs, err = parseDataGoKR([]byte(one), func(it map[string]string) bool { return it["idxNm"] == "코스피" })
+	if err != nil || len(cs) != 1 || cs[0].Close != 2480.12 {
+		t.Fatalf("한 건짜리 응답: %+v %v", cs, err)
+	}
+	empty := `{"response":{"header":{"resultCode":"00"},"body":{"items":""}}}`
+	if cs, err := parseDataGoKR([]byte(empty), func(map[string]string) bool { return true }); err != nil || len(cs) != 0 {
+		t.Errorf("빈 응답: %v %v", cs, err)
+	}
+	if _, err := parseDataGoKR([]byte(`<OpenAPI_ServiceResponse><cmmMsgHeader>SERVICE KEY IS NOT REGISTERED</cmmMsgHeader></OpenAPI_ServiceResponse>`), nil); err == nil {
+		t.Error("키 오류(XML 응답)를 알려줘야 해요")
+	}
+}
+
+func TestParseFREDandECOS(t *testing.T) {
+	fred := `{"observations":[{"date":"2026-12-07","value":"4.40"},{"date":"2026-12-06","value":"."},{"date":"2026-12-05","value":"4.35"},
+	 {"date":"2026-12-04","value":"4.30"},{"date":"2026-12-03","value":"4.25"},{"date":"2026-12-02","value":"4.20"},{"date":"2026-11-29","value":"4.10"}]}`
+	l, c, err := parseFRED([]byte(fred))
+	if err != nil || l != 4.40 || math.Abs(c-0.30) > 1e-9 {
+		t.Fatalf("FRED %v %v %v (결측 '.'은 건너뛰고 5개 전과 비교)", l, c, err)
+	}
+	if _, _, err := parseFRED([]byte(`{"error_code":400,"error_message":"Bad Request.  The value for variable api_key is not registered."}`)); err == nil {
+		t.Error("FRED 키 오류")
+	}
+	ecos := `{"StatisticSearch":{"list_total_count":6,"row":[{"TIME":"20261201","DATA_VALUE":"2.60"},{"TIME":"20261202","DATA_VALUE":"2.62"},
+	 {"TIME":"20261203","DATA_VALUE":"2.65"},{"TIME":"20261204","DATA_VALUE":"2.70"},{"TIME":"20261205","DATA_VALUE":"2.75"},{"TIME":"20261208","DATA_VALUE":"2.80"}]}}`
+	l, c, err = parseECOS([]byte(ecos))
+	if err != nil || l != 2.80 || math.Abs(c-0.20) > 1e-9 {
+		t.Fatalf("ECOS %v %v %v", l, c, err)
+	}
+	if _, _, err := parseECOS([]byte(`{"RESULT":{"CODE":"INFO-200","MESSAGE":"해당하는 데이터가 없습니다."}}`)); err == nil {
+		t.Error("ECOS 오류")
+	}
+}
+
+func TestStressAndMacro(t *testing.T) {
+	calmQ := map[string]float64{"HY_SPREAD": 3.2, "US10Y_CHG5": -0.05, "USDKRW_CHG5": 0.001, "KR3Y_CHG5": 0}
+	hotQ := map[string]float64{"HY_SPREAD": 6.8, "US10Y_CHG5": 0.35, "USDKRW_CHG5": 0.025, "KR3Y_CHG5": 0.3}
+	if s, ok := Stress(calmQ, "US"); !ok || s > 0.05 {
+		t.Errorf("평온한 미국 %v", s)
+	}
+	if s, ok := Stress(hotQ, "KR"); !ok || s < 0.99 {
+		t.Errorf("원화 급락·금리 급등 %v", s)
+	}
+	if _, ok := Stress(map[string]float64{}, "US"); ok {
+		t.Error("데이터가 없으면 ok=false")
+	}
+	if _, ok := Stress(hotQ, "CRYPTO"); ok {
+		t.Error("코인은 금융 스트레스를 쓰지 않아요")
+	}
+	noNews := MacroScoreWith(0, 0, false, 1, true)
+	if noNews < 30 {
+		t.Errorf("뉴스가 없어도 숫자 스트레스가 크면 매크로 리스크가 올라야 해요: %d", noNews)
+	}
+	if MacroScoreWith(300, 0, false, 0, false) != MacroScore(300, 0, false) {
+		t.Error("스트레스 데이터가 없으면 예전과 같은 값")
+	}
+	md := macroData(hotQ, "KR")
+	if _, ok := md["usdkrw_chg5"]; !ok || len(md) != 2 {
+		t.Errorf("화면용 숫자 %v", md)
+	}
+}

@@ -190,3 +190,102 @@ func parseCryptoPanic(body []byte) ([]Article, error) {
 	}
 	return out, nil
 }
+
+// ───────── DART 전자공시 (금감원): 뉴스보다 먼저 나오는 1차 정보, 무료 ─────────
+
+type DARTFetcher struct {
+	Key     string
+	BaseURL string // 테스트용 (비우면 공식 주소)
+	Pages   int
+}
+
+func (f *DARTFetcher) Name() string { return "DART 공시" }
+
+func (f *DARTFetcher) Fetch(ctx context.Context, c *http.Client) ([]Article, error) {
+	base := f.BaseURL
+	if base == "" {
+		base = "https://opendart.fss.or.kr"
+	}
+	now := time.Now().In(seoul)
+	from := now.AddDate(0, 0, -1).Format("20060102") // 어제~오늘 (자정 직후 공백 방지)
+	to := now.Format("20060102")
+	pages := max(1, f.Pages)
+	var out []Article
+	for p := 1; p <= pages; p++ {
+		u := base + "/api/list.json?" + url.Values{
+			"crtfc_key": {f.Key}, "bgn_de": {from}, "end_de": {to},
+			"page_no": {fmt.Sprint(p)}, "page_count": {"100"}, "sort": {"date"}, "sort_mth": {"desc"},
+		}.Encode()
+		body, err := get(ctx, c, u, nil)
+		if err != nil {
+			return out, err
+		}
+		arts, totalPages, err := parseDART(body, now)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, arts...)
+		if p >= totalPages {
+			break
+		}
+	}
+	return out, nil
+}
+
+func parseDART(body []byte, now time.Time) ([]Article, int, error) {
+	var r struct {
+		Status    string `json:"status"`
+		Message   string `json:"message"`
+		TotalPage int    `json:"total_page"`
+		List      []struct {
+			CorpName  string `json:"corp_name"`
+			StockCode string `json:"stock_code"`
+			CorpCls   string `json:"corp_cls"` // Y 유가증권, K 코스닥, N 코넥스, E 기타
+			ReportNm  string `json:"report_nm"`
+			RceptNo   string `json:"rcept_no"`
+			RceptDt   string `json:"rcept_dt"` // 20261208
+			Flr       string `json:"flr_nm"`
+		} `json:"list"`
+	}
+	if err := json.Unmarshal(body, &r); err != nil {
+		return nil, 0, fmt.Errorf("DART JSON: %w", err)
+	}
+	switch r.Status {
+	case "000":
+	case "013": // 조회된 데이터가 없음
+		return nil, 0, nil
+	default:
+		return nil, 0, fmt.Errorf("DART %s: %s", r.Status, r.Message)
+	}
+	today := now.Format("20060102")
+	var out []Article
+	for _, it := range r.List {
+		if it.CorpCls != "Y" && it.CorpCls != "K" { // 상장사(코스피·코스닥)만
+			continue
+		}
+		// 공시엔 날짜만 있어서, 오늘 공시는 지금 시각, 어제 공시는 장 마감 무렵으로 봐요
+		pub := now
+		if it.RceptDt != today {
+			if d, err := time.ParseInLocation("20060102 15:04", it.RceptDt+" 18:00", seoul); err == nil {
+				pub = d
+			}
+		}
+		report := strings.Join(strings.Fields(it.ReportNm), " ")
+		var tks []string
+		if it.StockCode != "" {
+			tks = []string{it.StockCode}
+		}
+		out = append(out, Article{
+			URL:         "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=" + it.RceptNo,
+			Title:       fmt.Sprintf("[공시] %s %s", it.CorpName, report),
+			Summary:     "제출인: " + it.Flr,
+			Source:      "DART 전자공시",
+			SourceType:  "dart",
+			Lang:        "ko",
+			Region:      "국내",
+			Tickers:     tks,
+			PublishedAt: pub,
+		})
+	}
+	return out, r.TotalPage, nil
+}

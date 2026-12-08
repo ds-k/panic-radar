@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { MarketKey, MarketRow } from "@/lib/types";
-import { EVENT_LABELS, kimchiLight, lightOf, MARKET_NAMES } from "@/lib/terms";
+import { EVENT_LABELS, formatMacro, kimchiLight, lightOf, MARKET_NAMES } from "@/lib/terms";
 import { ScoreTiles, Tile } from "./Tiles";
 
 const ORDER: MarketKey[] = ["ALL", "KR", "US", "CRYPTO"];
@@ -12,6 +12,7 @@ export default function MarketTabs({ markets }: { markets: MarketRow[] }) {
   const m = markets.find((x) => x.market === cur) ?? markets[0];
   if (!m) return null;
   const events = (m.details?.macro_events ?? []).map((e) => EVENT_LABELS[e] ?? e);
+  const numbers = formatMacro(m.details?.macro_data, m.details?.vix);
   return (
     <>
       <div className="chips" role="tablist">
@@ -27,7 +28,7 @@ export default function MarketTabs({ markets }: { markets: MarketRow[] }) {
           name="매크로 리스크"
           value={String(m.macro)}
           light={m.levels?.macro ?? lightOf("macro", m.macro)}
-          desc={events.length ? events.join(" · ") : "금리·전쟁·환율 뉴스와 VIX"}
+          desc={[events.join(" · "), numbers].filter(Boolean).join(" / ") || "금리·전쟁·환율 뉴스와 금융 스트레스"}
         />
         {m.kimchi !== null && m.kimchi !== undefined ? (
           <Tile

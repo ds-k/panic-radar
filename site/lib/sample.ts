@@ -151,10 +151,16 @@ const MARKET_FC: Record<string, [ForecastSet, Odds[]]> = {
   US: [fc(["storm", 71], ["rain", 57], ["cloudy", 44], MID), odds([35, 298], [26, 281])],
   CRYPTO: [fc(["storm", 78], ["cloudy", 41], ["partly_cloudy", 22], SHORT), odds([58, 240], [41, 221], true)],
 };
+const MACRO_SAMPLE: Record<string, Record<string, number>> = {
+  ALL: { us10y: 4.41, us10y_chg5: 0.22, hy_spread: 3.9, kr3y: 2.71, usdkrw_chg5: 0.014 },
+  KR: { kr3y: 2.71, kr3y_chg5: 0.09, kr_base_rate: 2.5, usdkrw_chg5: 0.014 },
+  US: { us10y: 4.41, us10y_chg5: 0.22, hy_spread: 3.9 },
+};
 for (const m of SAMPLE_MARKETS) {
   const [f, o] = MARKET_FC[m.market];
   m.forecast = f;
   m.details.odds = o;
+  if (MACRO_SAMPLE[m.market]) m.details.macro_data = MACRO_SAMPLE[m.market];
 }
 
 const BOARD_FC: Record<string, ForecastSet> = {

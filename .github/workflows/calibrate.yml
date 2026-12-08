@@ -34,3 +34,5 @@ jobs:
       - name: calibrate
         if: steps.check.outputs.ok == 'true'
         run: go run ./risk -calibrate
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}

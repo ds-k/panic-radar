@@ -56,6 +56,20 @@ export const EVENT_LABELS: Record<string, string> = {
   crypto_regulation: "가상자산 규제",
 };
 
+// 매크로 숫자를 한 줄로: "미 10년물 4.40%(+0.30%p) · 하이일드 3.4%p · 원/달러 5일 +1.2%"
+export function formatMacro(md?: Record<string, number>, vix?: number): string {
+  if (!md && !vix) return "";
+  const p = (v: number, d = 2) => (v > 0 ? "+" : "") + v.toFixed(d);
+  const parts: string[] = [];
+  if (md?.us10y !== undefined) parts.push(`미 10년물 ${md.us10y.toFixed(2)}%` + (md.us10y_chg5 ? `(${p(md.us10y_chg5)}%p)` : ""));
+  if (md?.hy_spread !== undefined) parts.push(`하이일드 ${md.hy_spread.toFixed(1)}%p`);
+  if (md?.kr3y !== undefined) parts.push(`국고채 3년 ${md.kr3y.toFixed(2)}%` + (md.kr3y_chg5 ? `(${p(md.kr3y_chg5)}%p)` : ""));
+  if (md?.kr_base_rate !== undefined) parts.push(`기준금리 ${md.kr_base_rate.toFixed(2)}%`);
+  if (md?.usdkrw_chg5 !== undefined) parts.push(`원/달러 5일 ${p(md.usdkrw_chg5 * 100, 1)}%`);
+  if (vix) parts.push(`VIX ${vix.toFixed(1)}`);
+  return parts.join(" · ");
+}
+
 const kst = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
   month: "numeric",

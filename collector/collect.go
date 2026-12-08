@@ -67,6 +67,9 @@ func buildFetchers(cfg Config) []Fetcher {
 			fs = append(fs, &NaverFetcher{Query: q, ID: cfg.NaverID, Secret: cfg.NaverSecret})
 		}
 	}
+	if cfg.DARTKey != "" {
+		fs = append(fs, &DARTFetcher{Key: cfg.DARTKey, Pages: 3})
+	}
 	if cfg.Sources.CryptoPanic && cfg.CryptoPanicToken != "" {
 		fs = append(fs, &CryptoPanicFetcher{Token: cfg.CryptoPanicToken, BaseURL: cfg.CryptoPanicURL})
 	}

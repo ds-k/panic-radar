@@ -27,7 +27,14 @@ export type MarketRow = Scores & {
   weather: Weather;
   forecast?: ForecastSet;
   levels: Record<string, Light>;
-  details: { top_drop_risk?: string[]; macro_events?: string[] | null; vix?: number; usdkrw?: number; odds?: Odds[] };
+  details: {
+    top_drop_risk?: string[];
+    macro_events?: string[] | null;
+    vix?: number;
+    usdkrw?: number;
+    odds?: Odds[];
+    macro_data?: Record<string, number>;
+  };
   computed_at: string;
 };
 

@@ -29,9 +29,9 @@
     {"id": "regulation", "horizon": "long", "label": "규제 강화", "polarity": -0.55, "severity": 0.55, "region": "",
      "keywords": ["규제 강화", "과징금", "금지법", "규제안", "crackdown", "antitrust", "fined", "ban on"]},
     {"id": "lawsuit", "horizon": "medium", "label": "소송·수사", "polarity": -0.55, "severity": 0.5, "region": "",
-     "keywords": ["소송", "압수수색", "기소", "수사", "조사 착수", "lawsuit*", "sued", "probe", "indicted", "investigation", "subpoena*"]},
+     "keywords": ["소송", "압수수색", "기소", "수사", "조사 착수", "lawsuit*", "sued", "probe", "indicted", "investigation", "subpoena*", "소송등의제기"]},
     {"id": "fraud", "horizon": "long", "label": "횡령·회계부정", "polarity": -0.9, "severity": 0.8, "region": "",
-     "keywords": ["분식회계", "횡령", "배임", "회계 부정", "fraud*", "embezzl*", "accounting irregularit*", "ponzi"]},
+     "keywords": ["분식회계", "횡령", "배임", "회계 부정", "fraud*", "embezzl*", "accounting irregularit*", "ponzi", "횡령ㆍ배임"]},
     {"id": "earnings_miss", "horizon": "medium", "label": "실적 부진", "polarity": -0.75, "severity": 0.65, "region": "",
      "keywords": ["어닝쇼크", "어닝 쇼크", "실적 부진", "적자 전환", "영업손실", "예상 하회", "가이던스 하향", "missed estimates", "misses estimates", "earnings miss", "profit warning", "cuts guidance", "lowers guidance", "below expectations", "weak guidance"]},
     {"id": "earnings_beat", "horizon": "medium", "label": "실적 호조", "polarity": 0.7, "severity": 0.55, "region": "",
@@ -43,7 +43,7 @@
     {"id": "bankruptcy", "horizon": "long", "label": "파산·부도", "polarity": -1.0, "severity": 0.95, "region": "",
      "keywords": ["파산", "부도", "법정관리", "회생절차", "디폴트", "채무불이행", "bankrupt*", "chapter 11", "default", "insolven*"]},
     {"id": "delisting", "horizon": "long", "label": "상장폐지·거래정지", "polarity": -0.9, "severity": 0.85, "region": "",
-     "keywords": ["상장폐지", "상폐", "거래정지", "관리종목", "delist*", "trading halt", "halted trading"]},
+     "keywords": ["상장폐지", "상폐", "거래정지", "관리종목", "delist*", "trading halt", "halted trading", "상장적격성", "매매거래정지"]},
     {"id": "hack", "horizon": "short", "label": "해킹·보안사고", "polarity": -0.85, "severity": 0.8, "region": "",
      "keywords": ["해킹", "탈취", "보안 사고", "비정상 출금", "hack*", "exploit*", "stolen", "breach", "drained"],
      "sectors": {"crypto": 0.6}},
@@ -65,6 +65,12 @@
     {"id": "subsidy_cut", "horizon": "long", "label": "보조금·세제혜택 축소", "polarity": -0.6, "severity": 0.6, "region": "",
      "keywords": ["보조금 축소", "보조금 폐지", "보조금 중단", "세액공제 축소", "세제 혜택 축소", "subsidy cut*", "subsidies cut", "tax credit cut*", "ends tax credit*", "repeal tax credit*"],
      "sectors": {"ev": 0.8, "battery": 0.7, "auto": 0.3}},
+    {"id": "dilution", "horizon": "medium", "label": "유상증자·주식 희석", "polarity": -0.6, "severity": 0.6, "region": "",
+     "keywords": ["유상증자", "전환사채", "신주인수권부사채", "교환사채", "감자결정", "rights offering", "share dilution", "convertible note*"]},
+    {"id": "bonus_issue", "horizon": "short", "label": "무상증자", "polarity": 0.4, "severity": 0.4, "region": "",
+     "keywords": ["무상증자"]},
+    {"id": "price_inquiry", "horizon": "short", "label": "조회공시·시세 급변", "polarity": -0.3, "severity": 0.35, "region": "",
+     "keywords": ["조회공시", "현저한 시세변동", "투자경고", "투자위험종목"]},
     {"id": "recall", "horizon": "medium", "label": "리콜·결함", "polarity": -0.6, "severity": 0.55, "region": "",
      "keywords": ["리콜", "결함", "화재 사고", "recall*", "defect*"]},
     {"id": "ceo_exit", "horizon": "short", "label": "경영진 사퇴", "polarity": -0.5, "severity": 0.45, "region": "",
@@ -72,9 +78,9 @@
     {"id": "layoffs", "horizon": "medium", "label": "감원·구조조정", "polarity": -0.45, "severity": 0.4, "region": "",
      "keywords": ["구조조정", "감원", "희망퇴직", "대규모 해고", "layoff*", "job cuts"]},
     {"id": "buyback", "horizon": "short", "label": "주주환원", "polarity": 0.5, "severity": 0.4, "region": "",
-     "keywords": ["자사주 매입", "자사주 소각", "배당 확대", "buyback*", "share repurchase*", "dividend hike"]},
+     "keywords": ["자사주 매입", "자사주 소각", "배당 확대", "buyback*", "share repurchase*", "dividend hike", "자기주식취득", "자기주식소각"]},
     {"id": "contract_win", "horizon": "short", "label": "수주·계약", "polarity": 0.5, "severity": 0.45, "region": "",
-     "keywords": ["수주", "공급 계약", "대규모 계약", "wins contract", "awarded contract", "deal worth"]}
+     "keywords": ["수주", "공급 계약", "대규모 계약", "wins contract", "awarded contract", "deal worth", "공급계약체결"]}
   ],
   "lexicon": {
     "neg": ["하락", "약세", "우려", "부진", "적자", "손실", "감소", "경고", "리스크", "위기", "악재", "불안", "fall*", "drop*", "decline*", "loss*", "slump*", "warn*", "concern*", "risk*", "fear*", "weak*", "slide*"],
@@ -83,7 +89,7 @@
     "intense_pos": ["급등", "폭등", "신고가", "최고치", "surge*", "soar*", "rally", "rallies", "skyrocket*", "record high"]
   },
   "source_weights": {
-    "reuters": 1.0, "bloomberg": 1.0, "wsj": 1.0, "financial times": 1.0, "ft.com": 1.0, "cnbc": 1.0,
+    "reuters": 1.0, "bloomberg": 1.0, "wsj": 1.0, "financial times": 1.0, "ft.com": 1.0, "cnbc": 1.0, "dart": 1.0,
     "federal reserve": 1.0, "sec press": 1.0, "연합뉴스": 1.0, "yna.co.kr": 1.0, "한국경제": 1.0, "hankyung": 1.0,
     "매일경제": 1.0, "mk.co.kr": 1.0, "coindesk": 0.95, "marketwatch": 0.95, "nikkei": 1.0,
     "_default": 0.85

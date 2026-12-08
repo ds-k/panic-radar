@@ -47,6 +47,7 @@ type Config struct {
 	NaverSecret      string
 	CryptoPanicToken string
 	CryptoPanicURL   string
+	DARTKey          string
 	MaxAge           time.Duration // 이보다 오래된 기사는 버림
 	Concurrency      int
 	SimThreshold     int // 제목 simhash 해밍거리 이하면 같은 사건으로 묶음
@@ -60,6 +61,7 @@ func loadConfig() (Config, error) {
 		NaverID:          os.Getenv("NAVER_CLIENT_ID"),
 		NaverSecret:      os.Getenv("NAVER_CLIENT_SECRET"),
 		CryptoPanicToken: os.Getenv("CRYPTOPANIC_TOKEN"),
+		DARTKey:          os.Getenv("DART_API_KEY"),
 		CryptoPanicURL:   envOr("CRYPTOPANIC_URL", "https://cryptopanic.com/api/developer/v2/posts/"),
 		MaxAge:           48 * time.Hour,
 		Concurrency:      8,

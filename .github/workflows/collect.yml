@@ -44,6 +44,7 @@ jobs:
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
           NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
           CRYPTOPANIC_TOKEN: ${{ secrets.CRYPTOPANIC_TOKEN }}
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
 
       # 앞 단계가 실패해도 뒤 단계는 이미 쌓인 데이터로 계속 돌아요
       - name: analyze (기본 무료 룰 엔진)
@@ -61,4 +62,8 @@ jobs:
           # 텔레그램 날씨 알림 (넣지 않으면 꺼져 있어요)
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # 추가 무료 데이터 (넣지 않으면 꺼져 있어요)
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
           SITE_URL: https://stock-weather-ten.vercel.app

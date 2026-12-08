@@ -19,10 +19,21 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"stockweather/internal/catalog"
 	"stockweather/internal/supa"
 )
+
+var dataGoKey string // 공공데이터포털 키 (없으면 백업 꺼짐)
+
+// 한국 시간 (서버에 tzdata가 없어도 동작)
+var seoul = func() *time.Location {
+	if l, err := time.LoadLocation("Asia/Seoul"); err == nil {
+		return l
+	}
+	return time.FixedZone("KST", 9*3600)
+}()
 
 func main() {
 	dry := flag.Bool("dry", false, "DB 없이 시세만으로 계산해서 출력")
@@ -34,6 +45,7 @@ func main() {
 	flag.Parse()
 	loadDotEnv(".env")
 
+	dataGoKey = os.Getenv("DATA_GO_KR_KEY")
 	cat, err := catalog.Load()
 	if err != nil {
 		log.Fatal(err)
@@ -180,6 +192,13 @@ func fetchAll(ctx context.Context, cat []catalog.Symbol, rng string) (map[string
 			defer func() { <-sem }()
 			src, id := s.QuoteSource()
 			cs, err := fetchCandles(ctx, src, id, rng)
+			// 국내 종목·지수는 Yahoo가 막히면 공공데이터포털(공식) 시세로 한 번 더
+			if (err != nil || len(cs) == 0) && dataGoKey != "" {
+				if b, berr := fetchDataGoKR(ctx, dataGoKey, s); berr == nil && len(b) > 0 {
+					cs, err = b, nil
+					log.Printf("%s: Yahoo 대신 공공데이터 시세 사용", s.Symbol)
+				}
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil || len(cs) == 0 {
@@ -200,11 +219,30 @@ func fetchAll(ctx context.Context, cat []catalog.Symbol, rng string) (map[string
 			log.Printf("%s 시세 실패: %v", k, err)
 		}
 	}
-	wg.Add(3)
+	var macro map[string]float64
+	wg.Add(4)
 	go func() { defer wg.Done(); v, err := lastClose(ctx, "^VIX"); setQ("VIX", v, err) }()
-	go func() { defer wg.Done(); v, err := lastClose(ctx, "KRW=X"); setQ("USDKRW", v, err) }()
+	go func() {
+		defer wg.Done()
+		cs, err := fetchCandles(ctx, "yahoo", "KRW=X", "1mo")
+		if err != nil || len(cs) == 0 {
+			setQ("USDKRW", 0, err)
+			return
+		}
+		last := cs[len(cs)-1].Close
+		setQ("USDKRW", last, nil)
+		if len(cs) >= 6 && cs[len(cs)-6].Close > 0 {
+			qmu.Lock()
+			quotes["USDKRW_CHG5"] = last/cs[len(cs)-6].Close - 1 // 5일 원화 약세(+) 비율
+			qmu.Unlock()
+		}
+	}()
 	go func() { defer wg.Done(); v, err := fetchCoinbaseSpot(ctx, "BTC-USD"); setQ("BTC_USD", v, err) }()
+	go func() { defer wg.Done(); macro = fetchMacroData(ctx) }() // FRED·ECOS (키 있을 때만)
 	wg.Wait()
+	for k, v := range macro {
+		quotes[k] = v
+	}
 	return candles, quotes, failed
 }
 

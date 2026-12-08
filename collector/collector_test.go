@@ -153,3 +153,47 @@ func (m *memStore) Save(_ context.Context, a []Article) (int, error) {
 	return len(a), nil
 }
 func (m *memStore) LogRun(context.Context, RunStats) error { return nil }
+
+func TestParseDART(t *testing.T) {
+	now := time.Date(2026, 12, 8, 14, 30, 0, 0, seoul)
+	body := `{"status":"000","message":"정상","page_no":1,"page_count":100,"total_count":3,"total_page":2,"list":[
+	 {"corp_code":"00164779","corp_name":"SK하이닉스","stock_code":"000660","corp_cls":"Y","report_nm":"유상증자결정","rcept_no":"20261208000123","flr_nm":"SK하이닉스","rcept_dt":"20261208"},
+	 {"corp_code":"1","corp_name":"에코프로","stock_code":"086520","corp_cls":"K","report_nm":"단일판매ㆍ공급계약체결   ","rcept_no":"20261207000456","flr_nm":"에코프로","rcept_dt":"20261207"},
+	 {"corp_code":"2","corp_name":"비상장사","stock_code":"","corp_cls":"E","report_nm":"감사보고서","rcept_no":"3","flr_nm":"x","rcept_dt":"20261208"}]}`
+	arts, pages, err := parseDART([]byte(body), now)
+	if err != nil || pages != 2 || len(arts) != 2 {
+		t.Fatalf("%v %d %+v", err, pages, arts)
+	}
+	a := arts[0]
+	if a.Title != "[공시] SK하이닉스 유상증자결정" || a.Tickers[0] != "000660" || !a.PublishedAt.Equal(now) ||
+		a.URL != "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261208000123" || a.SourceType != "dart" {
+		t.Errorf("%+v", a)
+	}
+	if arts[1].Title != "[공시] 에코프로 단일판매ㆍ공급계약체결" || arts[1].PublishedAt.Hour() != 18 {
+		t.Errorf("어제 공시는 18시로: %+v", arts[1])
+	}
+	if _, _, err := parseDART([]byte(`{"status":"013","message":"조회된 데이타가 없습니다."}`), now); err != nil {
+		t.Error("데이터 없음은 오류가 아니에요")
+	}
+	if _, _, err := parseDART([]byte(`{"status":"010","message":"등록되지 않은 키입니다."}`), now); err == nil {
+		t.Error("키 오류는 알려줘야 해요")
+	}
+}
+
+func TestDARTFetcherPages(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.Query().Get("crtfc_key") != "K" {
+			w.Write([]byte(`{"status":"010","message":"키"}`))
+			return
+		}
+		w.Write([]byte(`{"status":"000","total_page":5,"list":[{"corp_name":"A","stock_code":"005930","corp_cls":"Y","report_nm":"x","rcept_no":"` +
+			r.URL.Query().Get("page_no") + `","rcept_dt":"20000101"}]}`))
+	}))
+	defer srv.Close()
+	arts, err := (&DARTFetcher{Key: "K", BaseURL: srv.URL, Pages: 3}).Fetch(context.Background(), srv.Client())
+	if err != nil || calls != 3 || len(arts) != 3 {
+		t.Fatalf("페이지 3장까지만: calls=%d arts=%d err=%v", calls, len(arts), err)
+	}
+}
