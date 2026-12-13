@@ -138,7 +138,12 @@ function groupNews(rows: NewsLink[]): Group[] {
     if (g) g.links.push(r);
     else m.set(r.news_id, { ...r, links: [r] });
   }
-  return [...m.values()]
-    .map((g) => ({ ...g, links: [...g.links].sort((a, b) => a.hop - b.hop || b.contribution - a.contribution) }))
-    .sort((a, b) => b.impact - a.impact || Date.parse(b.published_at) - Date.parse(a.published_at));
+  const all = [...m.values()].map((g) => ({
+    ...g,
+    links: [...g.links].sort((a, b) => a.hop - b.hop || b.contribution - a.contribution),
+  }));
+  // "지금" 움직이는 뉴스라서 최근 24시간 기사를 먼저 보여드려요. 너무 적으면 3일까지 넓혀요
+  const recent = (hours: number) => all.filter((g) => Date.now() - Date.parse(g.published_at) <= hours * 3600_000);
+  const pick = recent(24).length >= 3 ? recent(24) : recent(72).length > 0 ? recent(72) : all;
+  return pick.sort((a, b) => b.impact - a.impact || Date.parse(b.published_at) - Date.parse(a.published_at));
 }
