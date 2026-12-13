@@ -153,6 +153,7 @@ func (m *memStore) Save(_ context.Context, a []Article) (int, error) {
 	return len(a), nil
 }
 func (m *memStore) LogRun(context.Context, RunStats) error { return nil }
+func (m *memStore) RepairDates(context.Context) error      { return nil }
 
 func TestParseDART(t *testing.T) {
 	now := time.Date(2026, 12, 8, 14, 30, 0, 0, seoul)
@@ -215,5 +216,51 @@ func TestFixPublishedKSTMislabel(t *testing.T) {
 	}
 	if got := fixPublished(now.Add(48*time.Hour), "en", now); !got.Equal(now) {
 		t.Errorf("말이 안 되는 미래 %v", got)
+	}
+}
+
+func TestKSTPubDate(t *testing.T) {
+	got := parseTime("Mon, 14 Dec 2026 01:20:33 KST")
+	want := time.Date(2026, 12, 13, 16, 20, 33, 0, time.UTC)
+	if !got.Equal(want) {
+		t.Errorf("KST 해석 %v, 기대 %v", got.UTC(), want)
+	}
+}
+
+func TestExtractPageDate(t *testing.T) {
+	want := time.Date(2026, 12, 13, 16, 20, 0, 0, time.UTC)
+	cases := map[string]string{
+		"og 메타":    `<head><meta property="article:published_time" content="2026-12-14T01:20:00+09:00"></head>`,
+		"속성 순서 반대": `<meta content='2026-12-13T16:20:00Z' name="pubdate"/>`,
+		"JSON-LD":  `<script type="application/ld+json">{"@type":"NewsArticle","datePublished":"2026-12-14T01:20:00+09:00"}</script>`,
+		"입력 표기":    `<dl class="registration"><dt>입력 :</dt> <dd>2026-12-14 01:20:00</dd></dl>`,
+		"점 표기":     `<span>입력 2026.12.14. 01:20</span>`,
+	}
+	for name, html := range cases {
+		if got := extractPageDate(html); !got.Equal(want) {
+			t.Errorf("%s: %v", name, got.UTC())
+		}
+	}
+	// 수정 시각만 있으면 발행 시각으로 쓰지 않아요
+	if got := extractPageDate(`<meta property="article:modified_time" content="2026-12-14T01:20:00+09:00">`); !got.IsZero() {
+		t.Errorf("수정 시각을 발행 시각으로 읽음 %v", got)
+	}
+}
+
+// 피드에 시각이 없으면 기사 페이지에서 채워요
+func TestFillPageDates(t *testing.T) {
+	pub := time.Now().Add(-3 * time.Hour).UTC().Truncate(time.Second)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<meta property="article:published_time" content="` + pub.Format(time.RFC3339) + `">`))
+	}))
+	defer srv.Close()
+	now := time.Now()
+	arts := []Article{{URL: srv.URL + "/n/1", DateGuessed: true, PublishedAt: now}, {URL: srv.URL + "/n/2", PublishedAt: now}}
+	fillPageDates(context.Background(), arts)
+	if arts[0].DateGuessed || !arts[0].PublishedAt.Equal(pub) {
+		t.Errorf("페이지 시각을 못 채움 %+v", arts[0])
+	}
+	if !arts[1].PublishedAt.Equal(now) {
+		t.Error("시각이 있던 기사를 바꿈")
 	}
 }

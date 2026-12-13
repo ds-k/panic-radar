@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -78,6 +79,7 @@ func (f *RSSFetcher) parse(body []byte) ([]Article, error) {
 
 	items := append(doc.Channel.Items, doc.Items...)
 	out := make([]Article, 0, len(items)+len(doc.Entries))
+	badDate := ""
 	for _, it := range items {
 		link := ""
 		for _, l := range it.Links {
@@ -93,6 +95,12 @@ func (f *RSSFetcher) parse(body []byte) ([]Article, error) {
 			URL: link, Title: it.Title, Summary: it.Desc,
 			Source: f.Src.Name, SourceType: f.Type, Lang: f.Src.Lang, Region: f.Src.Region,
 			PublishedAt: parseTime(firstNonEmpty(it.PubDate, it.DCDate)),
+		}
+		if raw := firstNonEmpty(it.PubDate, it.DCDate); a.PublishedAt.IsZero() && badDate == "" {
+			badDate = "(비어 있음)"
+			if raw != "" {
+				badDate = truncateRunes(strings.TrimSpace(raw), 60)
+			}
 		}
 		if f.SplitSource {
 			a.Title, a.Source = splitGoogleTitle(cleanText(it.Title), strings.TrimSpace(it.Source))
@@ -113,6 +121,9 @@ func (f *RSSFetcher) parse(body []byte) ([]Article, error) {
 			Source: f.Src.Name, SourceType: f.Type, Lang: f.Src.Lang, Region: f.Src.Region,
 			PublishedAt: parseTime(firstNonEmpty(e.Published, e.Updated)),
 		})
+	}
+	if badDate != "" {
+		log.Printf("· %s: 피드의 발행 시각을 읽지 못한 기사가 있어요 (예: %q)", f.Src.Name, badDate)
 	}
 	return out, nil
 }
@@ -163,6 +174,10 @@ func parseTime(s string) time.Time {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return time.Time{}
+	}
+	// "KST"는 Go가 오프셋을 몰라 UTC로 읽어버려서, +0900으로 바꿔 읽어요
+	if strings.HasSuffix(s, " KST") {
+		s = strings.TrimSuffix(s, " KST") + " +0900"
 	}
 	for _, l := range timeLayouts {
 		if t, err := time.Parse(l, s); err == nil {

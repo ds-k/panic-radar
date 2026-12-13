@@ -20,6 +20,8 @@ type Store interface {
 	Warm(ctx context.Context, d *Deduper) error
 	Save(ctx context.Context, arts []Article) (int, error)
 	LogRun(ctx context.Context, s RunStats) error
+	// RepairDates: 발행 시각 대신 수집 시각이 들어간 최근 기사를 기사 페이지 시각으로 고쳐요
+	RepairDates(ctx context.Context) error
 }
 
 // ───────── Supabase (PostgREST) — DB 드라이버 없이 REST로 저장 ─────────
@@ -108,6 +110,54 @@ func (s *Supabase) Warm(ctx context.Context, d *Deduper) error {
 	return nil
 }
 
+// RepairDates: 최근 3일 안에 수집됐는데 발행 시각이 수집 시각과 같은 기사(피드에 시각이 없던 기사)를
+// 기사 페이지의 실제 발행 시각으로 고쳐요. 한 번에 최대 maxPageDateFetch건만 열어요.
+func (s *Supabase) RepairDates(ctx context.Context) error {
+	q := url.Values{
+		"select":     {"id,url,published_at,fetched_at"},
+		"fetched_at": {"gte." + time.Now().Add(-72*time.Hour).UTC().Format(time.RFC3339)},
+		"order":      {"fetched_at.desc"},
+		"limit":      {"1000"},
+	}
+	b, err := s.do(ctx, http.MethodGet, "/news?"+q.Encode(), nil, "")
+	if err != nil {
+		return err
+	}
+	var rows []struct {
+		ID          int64     `json:"id"`
+		URL         string    `json:"url"`
+		PublishedAt time.Time `json:"published_at"`
+		FetchedAt   time.Time `json:"fetched_at"`
+	}
+	if err := json.Unmarshal(b, &rows); err != nil {
+		return err
+	}
+	now := time.Now()
+	tried, fixed := 0, 0
+	for _, r := range rows {
+		if tried >= maxPageDateFetch {
+			break
+		}
+		if d := r.PublishedAt.Sub(r.FetchedAt); d > 3*time.Second || d < -3*time.Second {
+			continue
+		}
+		tried++
+		t := pageDate(ctx, httpClient, r.URL, now)
+		if t.IsZero() {
+			continue
+		}
+		body := map[string]string{"published_at": t.Format(time.RFC3339)}
+		if _, err := s.do(ctx, http.MethodPatch, "/news?id=eq."+strconv.FormatInt(r.ID, 10), body, "return=minimal"); err != nil {
+			return err
+		}
+		fixed++
+	}
+	if tried > 0 {
+		log.Printf("저장된 기사 중 발행 시각이 수집 시각으로 들어간 %d건을 확인해 %d건을 고쳤어요", tried, fixed)
+	}
+	return nil
+}
+
 // Save: url_hash가 겹치면 무시하고, 실제로 들어간 행 수를 돌려줘요
 func (s *Supabase) Save(ctx context.Context, arts []Article) (int, error) {
 	inserted := 0
@@ -148,3 +198,5 @@ func (StdoutStore) Save(_ context.Context, arts []Article) (int, error) {
 }
 
 func (StdoutStore) LogRun(context.Context, RunStats) error { return nil }
+
+func (StdoutStore) RepairDates(context.Context) error { return nil }

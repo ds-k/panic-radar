@@ -29,6 +29,8 @@ type Article struct {
 	Simhash     int64     `json:"simhash"`
 	ClusterKey  string    `json:"cluster_key"`
 	PublishedAt time.Time `json:"published_at"`
+	// DateGuessed: 피드에 발행 시각이 없어 수집 시각을 임시로 넣은 경우 (DB에는 안 들어가요)
+	DateGuessed bool `json:"-"`
 }
 
 type Fetcher interface {
@@ -126,6 +128,7 @@ func runOnce(ctx context.Context, cfg Config, st Store, d *Deduper) RunStats {
 		fresh = append(fresh, a)
 	}
 	stats.Fresh = len(fresh)
+	fillPageDates(ctx, fresh)
 
 	n, err := st.Save(ctx, fresh)
 	if err != nil {
@@ -138,6 +141,9 @@ func runOnce(ctx context.Context, cfg Config, st Store, d *Deduper) RunStats {
 		stats.SourcesOK, stats.SourcesErr, stats.Fetched, stats.Fresh, stats.Inserted, float64(stats.DurationMs)/1000)
 	if err := st.LogRun(ctx, stats); err != nil {
 		log.Printf("실행 기록 저장 실패: %v", err)
+	}
+	if err := st.RepairDates(ctx); err != nil {
+		log.Printf("발행 시각 보정 실패: %v", err)
 	}
 	return stats
 }
@@ -181,6 +187,7 @@ func prepare(a *Article) bool {
 	a.Simhash = int64(Simhash(a.Title))
 	now := time.Now()
 	a.PublishedAt = fixPublished(a.PublishedAt, a.Lang, now)
+	a.DateGuessed = a.PublishedAt.Equal(now)
 	a.PublishedAt = a.PublishedAt.UTC()
 	if a.Tickers == nil {
 		a.Tickers = []string{} // 일괄 insert는 모든 행의 키가 같아야 해요
