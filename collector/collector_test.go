@@ -220,10 +220,11 @@ func TestFixPublishedKSTMislabel(t *testing.T) {
 }
 
 func TestKSTPubDate(t *testing.T) {
-	got := parseTime("Mon, 14 Dec 2026 01:20:33 KST")
 	want := time.Date(2026, 12, 13, 16, 20, 33, 0, time.UTC)
-	if !got.Equal(want) {
-		t.Errorf("KST 해석 %v, 기대 %v", got.UTC(), want)
+	for _, s := range []string{"Mon, 14 Dec 2026 01:20:33 KST", "Mon, 14 Dec 2026 01:20:33 +09:00", "Mon, 14 Dec 2026 01:20:33 +0900"} {
+		if got := parseTime(s); !got.Equal(want) {
+			t.Errorf("%q 해석 %v, 기대 %v", s, got.UTC(), want)
+		}
 	}
 }
 
