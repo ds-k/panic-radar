@@ -95,6 +95,12 @@ func (s *Store) NewsFeatures(ctx context.Context) (map[string]NewsFeat, error) {
 	return out, nil
 }
 
+// Cleanup: 오래된 뉴스·지표 기록·수집 로그를 정리해요 (무료 플랜 용량 안에서 오래 쓰기)
+func (s *Store) Cleanup(ctx context.Context) (string, error) {
+	b, err := s.c.Do(ctx, http.MethodPost, "/rpc/cleanup_old_data", map[string]any{}, "")
+	return string(b), err
+}
+
 func (s *Store) MacroFeatures(ctx context.Context) ([]MacroFeat, error) {
 	b, err := s.c.Do(ctx, http.MethodPost, "/rpc/risk_macro_features", map[string]int{"p_hours": 24}, "")
 	if err != nil {

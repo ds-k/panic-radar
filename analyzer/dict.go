@@ -37,8 +37,11 @@ type Event struct {
 	Keywords     []string           `json:"keywords"`
 	Sectors      map[string]float64 `json:"sectors"`
 	SuppressedBy []string           `json:"suppressed_by"`
+	// Exclude: 이 표현이 있으면 이 이벤트가 아니에요 (예: '관세 인하'는 관세 악재가 아님)
+	Exclude []string `json:"exclude"`
 
-	m matcher
+	m  matcher
+	ex matcher
 }
 
 type Dict struct {
@@ -163,6 +166,7 @@ func LoadDict() (*Dict, error) {
 	d.Events = raw.Events
 	for _, e := range d.Events {
 		e.m = newMatcher(e.Keywords)
+		e.ex = newMatcher(e.Exclude)
 		if _, ok := horizonHours[e.Horizon]; !ok {
 			return nil, fmt.Errorf("이벤트 %s의 horizon이 잘못됐어요: %q", e.ID, e.Horizon)
 		}

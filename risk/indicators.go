@@ -121,6 +121,39 @@ type NewsFeat struct {
 	NRecent     int     `json:"n_recent"`     // 24시간 사건 수
 	NWeek       int     `json:"n_week"`       // 7일 사건 수
 	MaxCoverage int     `json:"max_coverage"` // 한 사건을 보도한 최대 기사 수
+
+	// 섹터·시장 파급(금리·관세 같은 거시 뉴스가 번진 것). 같은 이유끼리는 묶어서 계산돼 와요
+	SpillNeg      float64 `json:"spill_neg"`
+	SpillPos      float64 `json:"spill_pos"`
+	SpillNegWeek  float64 `json:"spill_neg_week"`
+	SpillPosWeek  float64 `json:"spill_pos_week"`
+	SpillNegMonth float64 `json:"spill_neg_month"`
+	SpillPosMonth float64 `json:"spill_pos_month"`
+	HistoryH      float64 `json:"history_h"` // 수집을 시작한 지 몇 시간 됐나 ('평소' 판단용)
+}
+
+// NewsDrop: 뉴스로 본 하락 압력 (0~1)
+// 직접 다룬 악재는 그대로, 섹터·시장 파급은 최대 0.55까지만 보태요.
+// (거시 악재는 매크로 리스크에서 따로 보니, 종목마다 폭풍을 만들면 중복이에요)
+func NewsDrop(direct, spill float64) float64 {
+	return 1 - (1-sat(direct, 60))*(1-0.55*sat(spill, 80))
+}
+
+// NewsUp: 뉴스로 본 호재 쏠림 (0~1). 파급은 절반만 쳐요
+func NewsUp(direct, spill float64) float64 { return sat(direct+0.5*spill, 80) }
+
+// typicalDaily: 하루 평균 직접 기사(사건) 수. 수집 초기엔 '평소'를 모르니 하루 2건을 기본으로 깔아요
+func typicalDaily(n NewsFeat) float64 {
+	const prior = 2.0
+	days := math.Max(0, math.Min(6, n.HistoryH/24-1)) // 오늘(24시간)을 뺀 과거 기간
+	observed := 0.0
+	if days >= 1 {
+		observed = float64(n.NWeek-n.NRecent) / days
+	}
+	if days >= 3 {
+		return math.Max(1, observed)
+	}
+	return math.Max(prior, observed)
 }
 
 // ───────── 신호등 지표 ─────────
@@ -161,7 +194,7 @@ func PriceDropRisk(p PriceFeat) float64 {
 
 func ComputeSymbol(n NewsFeat, p PriceFeat) Scores {
 	var s Scores
-	news := sat(n.Neg, 60) // 영향도 60짜리 악재 1건(가중치1) ≈ 0.63
+	news := NewsDrop(n.Neg, n.SpillNeg) // 영향도 60짜리 직접 악재 1건 ≈ 0.63
 
 	// 1) 하락 위험: 악재 뉴스 압력 + 투매 흔적
 	if p.OK {
@@ -204,7 +237,7 @@ func ComputeSymbol(n NewsFeat, p PriceFeat) Scores {
 
 	// 4) 뉴스 관심도: 평소 대비 기사(사건) 수 + 한 사건에 몰린 보도량
 	if n.NRecent > 0 {
-		avg := math.Max(1, float64(n.NWeek-n.NRecent)/6)
+		avg := typicalDaily(n)
 		b := sat(float64(n.NRecent)/avg-1, 2.5) + math.Min(0.25, float64(n.MaxCoverage-1)*0.05)
 		if n.NRecent < 3 {
 			b = math.Min(b, 0.3) // 기사 한두 건으로 관심 급증이라 하지 않아요
@@ -213,7 +246,7 @@ func ComputeSymbol(n NewsFeat, p PriceFeat) Scores {
 	}
 
 	// 5) 과매수 위험: 과매수 + 단기 급등 + 호재 쏠림 + 매수 거래량
-	posNews := sat(n.Pos, 80)
+	posNews := NewsUp(n.Pos, n.SpillPos)
 	if p.OK {
 		buyVolume := 0.0
 		if p.Ret1d > 0 {
@@ -230,7 +263,10 @@ func ComputeSymbol(n NewsFeat, p PriceFeat) Scores {
 func Reasons(n NewsFeat, p PriceFeat, s Scores) []string {
 	var r []string
 	if n.Neg >= 40 {
-		r = append(r, fmt.Sprintf("최근 24시간 악재 뉴스 압력이 높아요 (%.0f)", n.Neg))
+		r = append(r, fmt.Sprintf("최근 24시간 이 종목을 직접 다룬 악재 뉴스가 많아요 (압력 %.0f)", n.Neg))
+	}
+	if n.SpillNeg >= 60 {
+		r = append(r, "금리·관세 같은 시장 전반의 악재가 이 업종에도 번지고 있어요")
 	}
 	if p.OK {
 		if p.Ret1d <= -0.03 {
@@ -375,9 +411,13 @@ func ComputeMarket(in MarketInput) Scores {
 	}
 }
 
+// macroK: 매크로 뉴스 압력의 포화 기준. 사건 종류(금리·관세·전쟁…)별로 묶인 압력의 합이라
+// 종류 서너 개가 동시에 강하게 나와야 빨간불이 켜지게 잡았어요
+const macroK = 220.0
+
 // MacroScore: 매크로(금리·전쟁·환율 등) 악재 뉴스 압력 + (미국·전체 시장은) VIX
 func MacroScore(pressure, vix float64, useVIX bool) int {
-	news := sat(pressure, 150)
+	news := sat(pressure, macroK)
 	if useVIX && vix > 0 {
 		return pct(0.6*news + 0.4*c01((vix-14)/20)) // VIX 14 평온 ~ 34 공포
 	}

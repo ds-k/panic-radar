@@ -87,6 +87,12 @@ func main() {
 		if err := runOnce(ctx, st, cat, *refresh); err != nil {
 			log.Printf("실패: %v", err)
 		}
+		// 정리는 실패해도 지표 계산엔 영향이 없어요
+		if res, err := st.Cleanup(ctx); err != nil {
+			log.Printf("오래된 데이터 정리 실패: %v", err)
+		} else {
+			log.Printf("오래된 데이터 정리: %s", res)
+		}
 	}
 	run()
 	if *once {

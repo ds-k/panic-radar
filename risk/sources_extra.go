@@ -300,7 +300,7 @@ func Stress(q map[string]float64, market string) (float64, bool) {
 // MacroScoreWith: 뉴스 압력 + VIX + 금융 스트레스 (없는 재료는 빼고 비중을 다시 나눠요)
 func MacroScoreWith(pressure, vix float64, useVIX bool, stress float64, hasStress bool) int {
 	type part struct{ v, w float64 }
-	parts := []part{{sat(pressure, 150), 0.5}}
+	parts := []part{{sat(pressure, macroK), 0.5}}
 	if useVIX && vix > 0 {
 		parts = append(parts, part{c01((vix - 14) / 20), 0.25})
 	}

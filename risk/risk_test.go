@@ -132,7 +132,7 @@ func TestComputeMarkets(t *testing.T) {
 		"BTC": series(147_000_000, calm(90), nil),
 	}
 	nf := map[string]NewsFeat{"000660": {Neg: 150, NRecent: 5, NWeek: 6, Sentiment: -0.8}}
-	mf := []MacroFeat{{Region: "국내", Pressure: 300, Events: []string{"fx_shock"}}}
+	mf := []MacroFeat{{Region: "국내", Pressure: 450, Events: []string{"fx_shock"}}}
 	btcClose := candles["BTC"][len(candles["BTC"])-1].Close
 	quotes := map[string]float64{"VIX": 15, "USDKRW": 1400, "BTC_USD": btcClose / 1400 / 1.02}
 	snap := Compute(cat, candles, nf, mf, quotes, nil, time.Now())
@@ -468,5 +468,46 @@ func TestStressAndMacro(t *testing.T) {
 	md := macroData(hotQ, "KR")
 	if _, ok := md["usdkrw_chg5"]; !ok || len(md) != 2 {
 		t.Errorf("화면용 숫자 %v", md)
+	}
+}
+
+// 실데이터 보정(2026-12-13): 금리·관세 같은 거시 뉴스가 섹터로 번진 것만으로는 폭풍이 되면 안 돼요
+func TestSpillAloneIsNotStorm(t *testing.T) {
+	p := Features(series(100, calm(90), nil))
+	s := ComputeSymbol(NewsFeat{SpillNeg: 400, Sentiment: -0.4}, p)
+	if s.DropRisk >= 65 {
+		t.Errorf("파급만으로 빨간불: 하락 위험 %d", s.DropRisk)
+	}
+	if w := WeatherOf(s, 0); weatherRank[w.Code] >= weatherRank["storm"] {
+		t.Errorf("파급만으로 %s", w.Label)
+	}
+	// 직접 악재가 있으면 파급이 더해져 더 높아져야 해요
+	direct := ComputeSymbol(NewsFeat{Neg: 60, NRecent: 3, NWeek: 3}, p)
+	both := ComputeSymbol(NewsFeat{Neg: 60, SpillNeg: 120, NRecent: 3, NWeek: 3}, p)
+	if both.DropRisk <= direct.DropRisk {
+		t.Errorf("파급이 더해지지 않음: %d <= %d", both.DropRisk, direct.DropRisk)
+	}
+}
+
+// 수집 첫날엔 '평소 기사 수'를 몰라서 관심도가 전부 급증으로 보이던 문제
+func TestAttentionWarmup(t *testing.T) {
+	fresh := ComputeSymbol(NewsFeat{NRecent: 3, NWeek: 3, MaxCoverage: 1, HistoryH: 0.5}, PriceFeat{})
+	if fresh.Attention >= 40 {
+		t.Errorf("수집 첫날 기사 3건이 관심 증가로 보임: %d", fresh.Attention)
+	}
+	// 일주일 넘게 모았고 평소 하루 1건이던 종목에 하루 6건이면 급증
+	busy := ComputeSymbol(NewsFeat{NRecent: 6, NWeek: 12, MaxCoverage: 3, HistoryH: 24 * 8}, PriceFeat{})
+	if busy.Attention < 70 {
+		t.Errorf("평소의 6배인데 관심도 %d", busy.Attention)
+	}
+}
+
+func TestMacroThemeScale(t *testing.T) {
+	// 사건 종류 한 개(영향도 80)만으로는 빨간불이 아니고, 서너 종류가 겹치면 빨간불
+	if v := MacroScore(80, 0, false); v >= 40 {
+		t.Errorf("금리 기사 하나로 매크로 %d", v)
+	}
+	if v := MacroScore(320, 0, false); v < 65 {
+		t.Errorf("금리·관세·전쟁·급락이 겹쳤는데 매크로 %d", v)
 	}
 }

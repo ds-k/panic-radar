@@ -12,7 +12,8 @@
 - [x] 5단계 Next.js 서비스 — `site/` 홈·종목 상세·관심종목, Vercel `stock-weather` 프로젝트(rootDirectory `site`, 무료) → https://stock-weather-ten.vercel.app, 텔레그램 알림(기본 꺼짐)
 - [x] 5.5 시계열 예보 — 이벤트별 영향 기간(short 12h·medium 3d·long 14d), 오늘·이번 주·이번 달 날씨, `risk -calibrate`로 "비슷한 날 과거 결과" 통계(주 1회)
 - [x] 5.6 데이터 소스 추가 — DART 공시(수집기, 이벤트 dilution·bonus_issue·price_inquiry), 공공데이터 국내 시세 백업, FRED·ECOS 금융 스트레스 → 매크로 리스크 (모두 키 있을 때만)
-- [ ] 6단계 운영 — 비용·캐싱·저작권·투자권유 아님 고지
+- [x] 5.7 실데이터 보정 — 직접/파급 뉴스 분리(테마별 상한), 관심도 워밍업, 사전 오탐(`exclude`, `tariff_relief`), 국내 피드 발행 시각 보정
+- [ ] 6단계 운영 — 오래된 데이터 정리(`cleanup_old_data`)·캐싱 완료 / 남음: 수집 주기 지연(GitHub 크론), 저작권·투자권유 아님 고지 점검
 
 ## 인프라
 - Supabase 프로젝트 `couple-workout` (ref `yjsqlpovzfiokqzetoqz`)의 **`public` 스키마**를 사용.

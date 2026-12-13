@@ -96,7 +96,7 @@ func (r *RuleEngine) analyzeOne(n News) Result {
 	// 1) 이벤트 찾기 (+ 억제 규칙: '금리 인하 지연'이면 '금리 인하'는 빼기)
 	found := map[string]*Event{}
 	for _, e := range d.Events {
-		if e.m.count(lower, text) > 0 {
+		if e.m.count(lower, text) > 0 && e.ex.count(lower, text) == 0 {
 			found[e.ID] = e
 		}
 	}

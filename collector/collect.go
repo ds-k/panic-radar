@@ -180,9 +180,7 @@ func prepare(a *Article) bool {
 	a.URLHash = HashURL(nu)
 	a.Simhash = int64(Simhash(a.Title))
 	now := time.Now()
-	if a.PublishedAt.IsZero() || a.PublishedAt.After(now.Add(time.Hour)) {
-		a.PublishedAt = now
-	}
+	a.PublishedAt = fixPublished(a.PublishedAt, a.Lang, now)
 	a.PublishedAt = a.PublishedAt.UTC()
 	if a.Tickers == nil {
 		a.Tickers = []string{} // 일괄 insert는 모든 행의 키가 같아야 해요
@@ -236,4 +234,22 @@ func get(ctx context.Context, c *http.Client, url string, headers map[string]str
 		lastErr = errors.New("알 수 없는 오류")
 	}
 	return nil, lastErr
+}
+
+// fixPublished: 발행 시각 보정
+// 국내 피드 중엔 한국 시간을 GMT(+0000)로 잘못 적는 곳이 있어서, 9시간쯤 미래로 찍혀요.
+// 예전엔 미래 시각을 전부 '지금'으로 바꿔서, 며칠 전 기사가 방금 나온 뉴스처럼 보였어요.
+func fixPublished(t time.Time, lang string, now time.Time) time.Time {
+	if t.IsZero() {
+		return now
+	}
+	if !t.After(now.Add(time.Hour)) {
+		return t
+	}
+	if lang == "ko" {
+		if k := t.Add(-9 * time.Hour); !k.After(now.Add(time.Hour)) {
+			return k
+		}
+	}
+	return now
 }

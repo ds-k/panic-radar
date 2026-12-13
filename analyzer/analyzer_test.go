@@ -240,3 +240,35 @@ func TestDARTFilings(t *testing.T) {
 		t.Errorf("하이닉스 직접 악재 연결: %+v impact=%d", l, r.Impact)
 	}
 }
+
+// 첫 실데이터(2026-12-13)에서 악재로 잘못 읽힌 제목들
+func TestRealDataFalseNegatives(t *testing.T) {
+	cases := []struct {
+		title string
+		notEv string
+	}{
+		{"Vietnam to cut tariffs on US industrial goods to zero, US trade chief says", "tariff"},
+		{"캐나다·인도, 교역 95% 이상 관세 인하·철폐…관계복원 본격화", "tariff"},
+		{"Canada clinches India trade deal with farm tariff concessions, investment pledges", "tariff"},
+		{"더베버르 벨기에 총리, 긴축 예산안 갈등 끝 사임", "rate_hawkish"},
+	}
+	for _, c := range cases {
+		r := one(t, News{ID: 90, Region: "해외", Title: c.title})
+		if hasEvent(r, c.notEv) {
+			t.Errorf("%q → %s로 봄 %v", c.title, c.notEv, r.Events)
+		}
+		if r.Sentiment < -0.15 {
+			t.Errorf("%q 감성 %.2f", c.title, r.Sentiment)
+		}
+	}
+	if r := one(t, News{ID: 91, Region: "해외", Title: "Vietnam to cut tariffs on US industrial goods to zero"}); !hasEvent(r, "tariff_relief") {
+		t.Errorf("관세 완화를 못 잡음 %v", r.Events)
+	}
+	// 진짜 관세 악재와 통화 긴축은 그대로 잡아야 해요
+	if r := one(t, News{ID: 92, Region: "해외", Title: "美, 수입 배터리 추가 관세 검토"}); !hasEvent(r, "tariff") {
+		t.Errorf("관세 악재를 놓침 %v", r.Events)
+	}
+	if r := one(t, News{ID: 93, Region: "국내", Title: "\"美 추가 긴축 가능성\"…채권시장 긴장"}); !hasEvent(r, "rate_hawkish") {
+		t.Errorf("추가 긴축을 놓침 %v", r.Events)
+	}
+}

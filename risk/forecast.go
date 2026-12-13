@@ -34,14 +34,14 @@ var horizons = []horizonSpec{
 	{"month", "이번 달", 0.3, 0.4},
 }
 
-func (n NewsFeat) at(h string) (neg, pos float64) {
+func (n NewsFeat) at(h string) (neg, pos, spillNeg, spillPos float64) {
 	switch h {
 	case "week":
-		return n.NegWeek, n.PosWeek
+		return n.NegWeek, n.PosWeek, n.SpillNegWeek, n.SpillPosWeek
 	case "month":
-		return n.NegMonth, n.PosMonth
+		return n.NegMonth, n.PosMonth, n.SpillNegMonth, n.SpillPosMonth
 	}
-	return n.Neg, n.Pos
+	return n.Neg, n.Pos, n.SpillNeg, n.SpillPos
 }
 
 func (m MacroFeat) at(h string) float64 {
@@ -59,8 +59,8 @@ func HorizonScores(n NewsFeat, p PriceFeat, today Scores, h horizonSpec) Scores 
 	if h.key == "today" {
 		return today
 	}
-	neg, pos := n.at(h.key)
-	news := sat(neg, 60)
+	neg, pos, sneg, spos := n.at(h.key)
+	news := NewsDrop(neg, sneg)
 	price := 0.0
 	if p.OK {
 		price = PriceDropRisk(p) * h.priceKeep
@@ -71,7 +71,7 @@ func HorizonScores(n NewsFeat, p PriceFeat, today Scores, h horizonSpec) Scores 
 		FearGreed:  int(math.Round(50 + float64(today.FearGreed-50)*h.priceKeep)), // 시간이 지나면 중립 쪽으로
 		Volatility: keep(today.Volatility, h.volKeep),
 		Attention:  keep(today.Attention, h.priceKeep*0.5), // 관심은 빨리 식어요
-		Overbought: pct(math.Max(float64(today.Overbought)/100*h.priceKeep, 0.4*sat(pos, 80))),
+		Overbought: pct(math.Max(float64(today.Overbought)/100*h.priceKeep, 0.4*NewsUp(pos, spos))),
 	}
 }
 

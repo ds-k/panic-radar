@@ -157,7 +157,7 @@ var timeLayouts = []string{
 }
 
 // 시간대가 없는 형식은 국내 피드라고 보고 한국 시간으로 해석해요
-var localLayouts = []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006.01.02 15:04", "2006-01-02"}
+var localLayouts = []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006.01.02 15:04:05", "2006.01.02 15:04", "2006-01-02 15:04", "2006-01-02"}
 
 func parseTime(s string) time.Time {
 	s = strings.TrimSpace(s)

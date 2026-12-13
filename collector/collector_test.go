@@ -197,3 +197,23 @@ func TestDARTFetcherPages(t *testing.T) {
 		t.Fatalf("페이지 3장까지만: calls=%d arts=%d err=%v", calls, len(arts), err)
 	}
 }
+
+func TestFixPublishedKSTMislabel(t *testing.T) {
+	now := time.Date(2026, 12, 13, 16, 37, 0, 0, time.UTC)
+	// 한국 시간 금요일 15:30을 GMT로 잘못 적은 경우 → 미래가 아니니 그대로
+	fri := time.Date(2026, 12, 11, 15, 30, 0, 0, time.UTC)
+	if got := fixPublished(fri, "ko", now); !got.Equal(fri) {
+		t.Errorf("과거 시각을 바꿈 %v", got)
+	}
+	// 한국 시간 01:20(=UTC 16:20)을 +0000으로 적어 9시간 미래로 보이는 경우
+	mis := time.Date(2026, 12, 14, 1, 20, 0, 0, time.UTC)
+	if got := fixPublished(mis, "ko", now); !got.Equal(mis.Add(-9 * time.Hour)) {
+		t.Errorf("KST 보정 실패 %v", got)
+	}
+	if got := fixPublished(time.Time{}, "ko", now); !got.Equal(now) {
+		t.Errorf("날짜 없는 기사 %v", got)
+	}
+	if got := fixPublished(now.Add(48*time.Hour), "en", now); !got.Equal(now) {
+		t.Errorf("말이 안 되는 미래 %v", got)
+	}
+}
